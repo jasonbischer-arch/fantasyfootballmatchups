@@ -742,3 +742,52 @@ table.h2h tbody th { font: 600 13px/1.2 var(--body); color: var(--muted); backgr
 .sl-paste .btn { align-self: flex-start; }
 .sl-found { display: grid; gap: 10px; margin-top: 12px; }
 .sl-paste-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Forum */
+.forum-filter { margin-bottom: 14px; }
+.thread-list { display: grid; }
+.thread-row { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+.thread-row:last-child { border-bottom: 0; }
+.thread-row:hover { background: var(--surface-2, var(--chip)); }
+.thread-main { display: grid; gap: 4px; min-width: 0; justify-items: start; }
+.thread-main b { font-size: 17px; line-height: 1.3; }
+.thread-main small { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.thread-meta { display: grid; gap: 2px; justify-items: end; font-size: 13px; color: var(--muted); flex: none; text-align: right; }
+.thread-replies { font-weight: 700; color: var(--ink); }
+@media (max-width: 560px) { .thread-row { flex-direction: column; align-items: stretch; gap: 8px; } .thread-meta { display: flex; gap: 10px; justify-items: start; } }
+.tag.kind-article { background: #dbe7fb; color: #1f3f78; }
+.tag.kind-stats { background: #d8f0e3; color: #1d5c3d; }
+.tag.kind-advice { background: #fde2c6; color: #8a3b12; }
+.post-kind { margin-bottom: -4px; }
+.replies { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 20px; }
+.replies h2 { margin: 0; font-size: 24px; }
+.reply { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.reply.pending { border-style: dashed; opacity: .85; }
+.reply-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
+.reply-head .link-btn { margin-left: auto; font-size: 13px; color: var(--muted); }
+.reply-body { font-size: 16px; margin-top: 6px; }
+.reply-body > *:last-child { margin-bottom: 0; }
+.reply-form { display: grid; gap: 8px; }
+.reply-form label { font-weight: 700; }
+.reply-form textarea { font: 500 16px/1.5 var(--body); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); width: 100%; resize: vertical; }
+.mod-item { padding: 14px 16px; display: grid; gap: 8px; margin-bottom: 10px; }
+.mod-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mod-body { font-size: 15px; max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+.mod-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mod-actions input { flex: 1 1 200px; font: 500 14px/1.2 var(--body); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.btn.mod-pill { background: var(--s-yellow); color: #13202f; border: 0; }
+.post-body table { border-collapse: collapse; }
+.post-body th, .post-body td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+
+/* Gambling */
+.rlm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
+@media (max-width: 760px) { .rlm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rlm-table td { white-space: nowrap; }
+.rlm-play b { color: var(--good-text, #1d5c3d); }
+.rlm-how ol { margin: 8px 0; padding-left: 22px; display: grid; gap: 6px; }
+.rlm-how h2 { margin: 0; font-size: 22px; }
+.rlm-legal { font-size: 12px; }
+.bet-form { display: grid; gap: 12px; margin-bottom: 16px; }
+.bet-form h2 { margin: 0; }
+.bet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.bet-grid input, .bet-grid select { font: 500 15px/1.2 var(--body); padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); width: 100%; }

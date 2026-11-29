@@ -384,20 +384,40 @@ def load_weather(games: list[dict]) -> dict[str, dict]:
 LAST_INJURY_INFO = {"prev": {}, "teams": set()}
 
 
+def _sb_get(path: str):
+    req = urllib.request.Request(f"{SUPABASE_URL}/rest/v1/{path}", headers={
+        "apikey": SUPABASE_ANON_KEY, "Authorization": f"Bearer {SUPABASE_ANON_KEY}", "User-Agent": "fantasy-matchups-builder"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.load(resp)
+
+
 def load_posts() -> list[dict]:
-    """Published blog posts from Supabase (public read). Empty if unavailable."""
-    url = (f"{SUPABASE_URL}/rest/v1/posts?select=slug,title,excerpt,body_md,cover_url,tags,author_name,published_at,updated_at"
-           "&status=eq.published&order=published_at.desc&limit=500")
+    """Published forum threads from Supabase (public read). Empty if unavailable."""
     try:
-        req = urllib.request.Request(url, headers={"apikey": SUPABASE_ANON_KEY, "Authorization": f"Bearer {SUPABASE_ANON_KEY}",
-                                                   "User-Agent": "fantasy-matchups-builder"})
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            posts = json.load(resp)
-        print(f"  blog: {len(posts)} published posts", file=sys.stderr)
+        posts = _sb_get("posts?select=id,slug,title,excerpt,body_md,cover_url,tags,author_name,published_at,updated_at,kind,reply_count"
+                        "&status=eq.published&order=published_at.desc&limit=1000")
+        print(f"  forum: {len(posts)} published threads", file=sys.stderr)
         return posts
     except Exception as e:
-        print(f"  blog posts unavailable: {e}", file=sys.stderr)
+        print(f"  forum threads unavailable: {e}", file=sys.stderr)
         return []
+
+
+def load_replies() -> dict:
+    """Approved replies by thread id."""
+    try:
+        rows = _sb_get("post_replies?select=id,post_id,author_name,body_md,created_at,status&status=eq.published&order=created_at&limit=5000")
+    except Exception as e:
+        print(f"  forum replies unavailable: {e}", file=sys.stderr)
+        return {}
+    out = {}
+    for r in rows:
+        out.setdefault(r["post_id"], []).append(r)
+    return out
+
+
+STAFF = "The Sports Mattress"
+KIND_NAMES = {"article": "Article", "stats": "Stats", "advice": "Advice"}
 
 
 def more_articles(posts: list[dict], skip: str = "", limit: int = 3) -> str:
@@ -405,12 +425,12 @@ def more_articles(posts: list[dict], skip: str = "", limit: int = 3) -> str:
     others = [p for p in posts if p.get("slug") != skip][:limit]
     if not others:
         return ""
-    items = "".join(f'<li><a href="/blog/{esc_html(p["slug"])}/">{esc_html(p["title"])}</a></li>' for p in others)
-    return f'<aside class="more-posts"><h2>More articles</h2><ul>{items}</ul></aside>'
+    items = "".join(f'<li><a href="/forum/{esc_html(p["slug"])}/">{esc_html(p["title"])}</a></li>' for p in others)
+    return f'<aside class="more-posts"><h2>More threads</h2><ul>{items}</ul></aside>'
 
 
 def write_feed(posts: list[dict]) -> None:
-    """RSS 2.0 feed of the latest posts at /blog/feed.xml."""
+    """RSS 2.0 feed of the latest threads at /forum/feed.xml (and the old /blog/feed.xml)."""
     from email.utils import format_datetime
     from xml.sax.saxutils import escape as x
     def rfc822(ts):
@@ -419,14 +439,19 @@ def write_feed(posts: list[dict]) -> None:
         except Exception:
             return format_datetime(dt.datetime.now(dt.timezone.utc))
     items = "".join(
-        f"<item><title>{x(p['title'])}</title><link>{SITE_URL}blog/{p['slug']}/</link>"
-        f"<guid isPermaLink=\"true\">{SITE_URL}blog/{p['slug']}/</guid><pubDate>{rfc822(p.get('published_at'))}</pubDate>"
+        f"<item><title>{x(p['title'])}</title><link>{SITE_URL}forum/{p['slug']}/</link>"
+        f"<guid isPermaLink=\"true\">{SITE_URL}forum/{p['slug']}/</guid><pubDate>{rfc822(p.get('published_at'))}</pubDate>"
         f"<description>{x(p.get('excerpt') or p['title'])}</description></item>\n" for p in posts[:30])
-    (OUT / "blog").mkdir(parents=True, exist_ok=True)
-    (OUT / "blog" / "feed.xml").write_text(
+    for folder in ("forum", "blog"):
+        (OUT / folder).mkdir(parents=True, exist_ok=True)
+        (OUT / folder / "feed.xml").write_text(_feed_xml(items))
+
+
+def _feed_xml(items: str) -> str:
+    return (
         '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>\n'
-        f"<title>The Sports Mattress blog</title><link>{SITE_URL}blog/</link>"
-        f'<atom:link href="{SITE_URL}blog/feed.xml" rel="self" type="application/rss+xml"/>'
+        f"<title>The Sports Mattress forum</title><link>{SITE_URL}forum/</link>"
+        f'<atom:link href="{SITE_URL}forum/feed.xml" rel="self" type="application/rss+xml"/>'
         "<description>Fantasy football analysis, rankings and advice from The Sports Mattress.</description><language>en-us</language>\n"
         + items + "</channel></rss>\n")
 
@@ -497,11 +522,25 @@ def assign_espn_ids(data: dict) -> None:
     print(f"  ESPN IDs: {got} of {len(data['players'])} players", file=sys.stderr)
 
 
-def render_markdown(md_text: str) -> str:
-    """Article HTML for the pre-built pages. Raw HTML in posts is escaped (posts are Markdown only)."""
+def render_markdown(md_text: str, ugc: bool = False) -> str:
+    """Article HTML for the pre-built pages. Raw HTML in posts is escaped (posts are Markdown only).
+    Links written by members get rel="ugc nofollow", as search engines ask for user content."""
+    import re as _re
     import markdown as _md
     safe = (md_text or "").replace("&", "&amp;").replace("<", "&lt;")
-    return _md.markdown(safe, extensions=["extra", "sane_lists"], output_format="html")
+    html = _md.markdown(safe, extensions=["extra", "sane_lists", "nl2br"], output_format="html")
+    html = _re.sub(r'<a href="(?!https?://)[^"]*"', '<a href="#"', html)          # only web links
+    return html.replace('<a href="http', '<a rel="ugc nofollow noopener" href="http') if ugc else html
+
+
+def replies_html(replies: list[dict]) -> str:
+    if not replies:
+        return ""
+    items = "".join(f'<div class="reply"><div class="reply-head"><b>{esc_html(r.get("author_name") or "Member")}</b>'
+                    f'<span class="muted">{esc_html((r.get("created_at") or "")[:10])}</span></div>'
+                    f'<div class="post-body reply-body">{render_markdown(r.get("body_md", ""), r.get("author_name") != STAFF)}</div></div>'
+                    for r in replies)
+    return f'<section class="replies"><h2>Replies ({len(replies)})</h2>{items}</section>'
 
 
 # --------------------------------------------------------------------------- SEO pages (players, teams, charts)
@@ -1276,16 +1315,26 @@ def site_routes(data: dict) -> list[tuple]:
         ("terms", "Terms of Use · The Sports Mattress", "Terms of use for The Sports Mattress.", "Terms of Use", "", True),
     ]
     routes += [
-        ("blog", "Fantasy Football Articles · The Sports Mattress",
-         "Fantasy football analysis, rankings and advice from The Sports Mattress.", "The Sports Mattress blog",
-         "Articles, rankings and advice from The Sports Mattress.", True),
+        ("gambling", "Reverse Line Movement Picks: NFL & College Football · The Sports Mattress",
+         "Our reverse line movement system: fade teams with over 65% of public bets when the line moves their way. "
+         "All-time record 136-78 (64%) across NFL and college football.",
+         "Reverse line movement", "When the public piles on a team and the line still moves its way, we fade it.", True),
+        ("forum", "Fantasy Football Forum: Start/Sit Advice, Stats & Articles · The Sports Mattress",
+         "Ask start/sit and trade questions, share stats and read fantasy football articles from other managers. Free to join.",
+         "The Sports Mattress forum", "Articles, stats and start/sit questions from fantasy managers.", True,
+         {"chart_html": "<ul class=\"seo-links\">" + "".join(
+             f'<li><a href="/forum/{esc_html(p["slug"])}/">{esc_html(p["title"])}</a></li>' for p in data.get("posts", [])[:100]) + "</ul>"}),
     ]
+    replies = data.get("replies", {})
     for post in data.get("posts", []):
-        routes.append((f'blog/{post["slug"]}', f'{post["title"]} · The Sports Mattress', post.get("excerpt") or post["title"],
+        rs = replies.get(post["id"], [])
+        staff = (post.get("author_name") or STAFF) == STAFF
+        routes.append((f'forum/{post["slug"]}', f'{post["title"]} · The Sports Mattress Forum', post.get("excerpt") or post["title"],
                        post["title"], post.get("excerpt") or "", True,
-                       {"article_html": render_markdown(post.get("body_md", "")) + more_articles(data["posts"], post["slug"]),
-                        "image": post.get("cover_url"),
-                        "published": post.get("published_at"), "modified": post.get("updated_at"), "author": post.get("author_name")}))
+                       {"article_html": render_markdown(post.get("body_md", ""), not staff) + replies_html(rs) + more_articles(data["posts"], post["slug"]),
+                        "image": post.get("cover_url"), "kind": post.get("kind") or "article", "staff": staff,
+                        "replies": rs, "published": post.get("published_at"), "modified": post.get("updated_at"),
+                        "author": post.get("author_name")}))
     if not off:
         routes = [r if r[0] not in ("qb", "rb", "wr", "te") else r + ({"chart_html": chart_table_html(data, r[0].upper())},) for r in routes]
     pool = seo_player_pool(data)
@@ -1298,7 +1347,8 @@ def site_routes(data: dict) -> list[tuple]:
     if not off:
         routes = [r if r[0] != "start-sit" else r + ({"chart_html": start_sit_sheet(data, pool, wk_rank)},) for r in routes]
     routes += [team_page(t, data) for t in sorted(data["teams"])]
-    routes.append(("write", "Write · The Sports Mattress", "Write and publish articles.", "Write", "", False))
+    routes.append(("write", "Your threads · The Sports Mattress", "Start a thread in The Sports Mattress forum.", "Your threads", "", False))
+    routes.append(("moderate", "Review submissions · The Sports Mattress", "Forum moderation.", "Review submissions", "", False))
     for slug, t in (("login", "Log in"), ("signup", "Create account"), ("forgot", "Reset password"), ("reset", "Set new password"), ("account", "Your account")):
         routes.append((slug, f"{t} · The Sports Mattress", "Your free The Sports Mattress account.", t, "", False))
     return routes
@@ -1358,15 +1408,23 @@ def render_html(downloads: bool, build_id: str, clean: bool = False, base: str =
              "description": "Fantasy football matchup charts, start/sit tool, trade analyzer and usage stats."}]}
         head_extra = '<script type="application/ld+json">' + json.dumps(ld, separators=(",", ":")).replace("</", "<\\/") + "</script>"
     elif extra.get("article_html") is not None:
-        ld = {"@context": "https://schema.org", "@graph": [
-            {"@type": "BlogPosting", "headline": h1[:110], "description": desc, "mainEntityOfPage": url,
-             "image": [image], "datePublished": extra.get("published"), "dateModified": extra.get("modified") or extra.get("published"),
-             "author": {"@type": "Person", "name": extra.get("author") or "The Sports Mattress"},
-             "publisher": {"@type": "Organization", "name": "The Sports Mattress",
-                           "logo": {"@type": "ImageObject", "url": SITE_URL + "assets/icon-512.png"}}},
+        staff = extra.get("staff", True)
+        author = ({"@type": "Organization", "name": STAFF, "url": SITE_URL} if staff
+                  else {"@type": "Person", "name": extra.get("author") or "Member"})
+        rs = extra.get("replies", [])
+        post_ld = {"@type": "BlogPosting" if staff and extra.get("kind", "article") == "article" else "DiscussionForumPosting",
+                   "headline": h1[:110], "description": desc, "mainEntityOfPage": url, "url": url,
+                   "image": [image], "datePublished": extra.get("published"), "dateModified": extra.get("modified") or extra.get("published"),
+                   "author": author,
+                   "publisher": {"@type": "Organization", "name": STAFF, "logo": {"@type": "ImageObject", "url": SITE_URL + "assets/icon-512.png"}}}
+        if post_ld["@type"] == "DiscussionForumPosting":
+            post_ld["interactionStatistic"] = {"@type": "InteractionCounter", "interactionType": "https://schema.org/CommentAction", "userInteractionCount": len(rs)}
+            post_ld["comment"] = [{"@type": "Comment", "text": (r.get("body_md") or "")[:500], "datePublished": r.get("created_at"),
+                                   "author": {"@type": "Person", "name": r.get("author_name") or "Member"}} for r in rs[:20]]
+        ld = {"@context": "https://schema.org", "@graph": [post_ld,
             {"@type": "BreadcrumbList", "itemListElement": [
                 {"@type": "ListItem", "position": 1, "name": "Home", "item": SITE_URL},
-                {"@type": "ListItem", "position": 2, "name": "Blog", "item": SITE_URL + "blog/"},
+                {"@type": "ListItem", "position": 2, "name": "Forum", "item": SITE_URL + "forum/"},
                 {"@type": "ListItem", "position": 3, "name": h1, "item": url}]}]}
         head_extra = '<script type="application/ld+json">' + json.dumps(ld, separators=(",", ":")).replace("</", "<\\/") + "</script>"
     elif indexable:
@@ -1427,15 +1485,15 @@ def write_site(data: dict, preview: Path | None) -> None:
                   {"src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
     }, indent=1))
     today = dt.date.today().isoformat()
-    (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /account/\nDisallow: /yahoo/\n\nSitemap: {SITE_URL}sitemap.xml\n")
+    (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /account/\nDisallow: /yahoo/\nDisallow: /moderate/\n\nSitemap: {SITE_URL}sitemap.xml\n")
     prio = {"home": "1.0", "trade": "0.9", "qb": "0.9", "rb": "0.9", "wr": "0.9", "te": "0.9", "start-sit": "0.9", "my-team": "0.8",
             "players": "0.8", "schedule": "0.8", "teams": "0.7"}
-    prio.update({"blog": "0.9"})
+    prio.update({"forum": "0.9"})
     def lastmod(r):
         return ((r[6].get("modified") or r[6].get("published") or today)[:10]) if len(r) > 6 else today
     urls = "".join(f"  <url><loc>{SITE_URL if r[0] == 'home' else SITE_URL + r[0] + '/'}</loc><lastmod>{lastmod(r)}</lastmod>"
-                   f"<changefreq>{'weekly' if r[0].startswith('blog/') else 'daily'}</changefreq>"
-                   f"<priority>{'0.7' if r[0].startswith('blog/') else '0.6' if r[0].startswith(('player/', 'team/')) else prio.get(r[0], '0.4')}</priority></url>\n"
+                   f"<changefreq>{'weekly' if r[0].startswith('forum/') else 'daily'}</changefreq>"
+                   f"<priority>{'0.7' if r[0].startswith('forum/') else '0.6' if r[0].startswith(('player/', 'team/')) else prio.get(r[0], '0.4')}</priority></url>\n"
                    for r in routes if r[5])
     (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
                                      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + "</urlset>\n")
@@ -1448,11 +1506,17 @@ def write_site(data: dict, preview: Path | None) -> None:
         '{code:q.get("code")||"",state:q.get("state")||"",error:q.get("error")||""}));}catch(e){}'
         'location.replace("/my-team/");})();</script></html>\n')
     # Real 404 page (GitHub Pages serves it with a 404 status) with links back into the site.
-    (OUT / "news").mkdir(exist_ok=True)
-    (OUT / "news" / "index.html").write_text(
-        f'<!doctype html>\n<html lang="en"><meta charset="utf-8"><title>Blog · The Sports Mattress</title>'
-        f'<link rel="canonical" href="{SITE_URL}blog/"><meta name="robots" content="noindex, follow">'
-        f'<meta http-equiv="refresh" content="0; url={SITE_URL}blog/"><p><a href="{SITE_URL}blog/">Go to the blog</a></p></html>\n')
+    # Old addresses (/news/, /blog/, /blog/<post>/) point to the forum.
+    def redirect(folder: str, target: str) -> None:
+        (OUT / folder).mkdir(parents=True, exist_ok=True)
+        (OUT / folder / "index.html").write_text(
+            f'<!doctype html>\n<html lang="en"><meta charset="utf-8"><title>Forum · The Sports Mattress</title>'
+            f'<link rel="canonical" href="{target}"><meta name="robots" content="noindex, follow">'
+            f'<meta http-equiv="refresh" content="0; url={target}"><p><a href="{target}">This page moved to the forum</a></p></html>\n')
+    redirect("news", f"{SITE_URL}forum/")
+    redirect("blog", f"{SITE_URL}forum/")
+    for post in data.get("posts", []):
+        redirect(f"blog/{post['slug']}", f"{SITE_URL}forum/{post['slug']}/")
     # 404 page = the app shell (served with a 404 status). The app shows "Page not found" for unknown
     # addresses, and new blog posts open right away even before their page has been built.
     nf = ("notfound", "Page not found · The Sports Mattress", "That page doesn't exist or has moved.", "Page not found",
@@ -1547,6 +1611,8 @@ def main() -> None:
     assign_sleeper_ids(data)
     assign_espn_ids(data)
     data["posts"] = load_posts()
+    rep = load_replies()
+    data["replies"] = {pid: rs for pid, rs in rep.items() if any(p["id"] == pid for p in data["posts"])}
     write_site(data, args.preview)
 
 

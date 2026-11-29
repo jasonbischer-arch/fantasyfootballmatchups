@@ -71,15 +71,31 @@ usage and team tendencies).
 **every day at 5am** (US Eastern), and on every push to `main`.
 To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you can force a week).
 
-## Blog
+## Forum
 
-- **Blog** (`/blog/`): posts live in Supabase (`posts` table, images in the public `blog` storage bucket). Admins write at
-  `/write/` (Markdown editor with preview, cover upload, drafts, publish/unpublish). Published posts appear immediately;
-  every build (every 3 hours) also pre-renders `/blog/<slug>/` with the full article, Open Graph tags, BlogPosting data and
-  "More articles" links, adds it to the sitemap and to the RSS feed at `/blog/feed.xml`. The latest posts show on the home page.
-- **Admins** are rows in `public.admins`, which can only be changed in the Supabase dashboard/SQL:
-  `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`
-- The old `/news/` address redirects to `/blog/`.
+- **Forum** (`/forum/`, old `/blog/` and `/news/` addresses redirect): threads are **Articles**, **Stats** or **Advice**
+  questions, with replies. Anyone can read; any signed-in member can start a thread or reply.
+- **Approval:** members' new threads, edits and replies are held as *pending* until an admin approves them at
+  `/moderate/` (admins see a "Review N" badge in the header). Rejections can include a reason the author sees.
+  The database enforces this (`posts_guard` / `replies_guard` triggers and row level security): members can't
+  publish, can't edit others' posts, and their author name always comes from their profile. Max 5 pending threads and
+  10 pending replies per member. Admin posts and replies go live right away.
+- Members' links get `rel="ugc nofollow"`; their images go to `blog/members/<user id>/` in storage.
+- Every build (every 3 hours) pre-renders `/forum/<slug>/` with the thread, approved replies, BlogPosting or
+  DiscussionForumPosting data and "More threads" links, and updates the sitemap and the RSS feed (`/forum/feed.xml`).
+- **Admins** are rows in `public.admins` (Supabase dashboard/SQL only).
+
+## Gambling (reverse line movement)
+
+- `/gambling/`: fade any team with **more than 65% of the public bets** whose spread moved **in its favor** from the
+  open (e.g. Bengals −5 → −3 with 68% of bets: take the opponent +3). Thresholds are `RLM` in `app.js`.
+- Shows this week's plays, a watch list (public over 65%, no move yet), graded results, and the record: the all-time
+  baseline (`RLM_HISTORY`: NFL 48-34, NCAAF 88-44) plus every play graded on the site.
+- Games live in the `betting_games` table (public read, admin write). Admins add and edit them on the page
+  ("Add a game": teams, public side, bets %, money %, opening and current spread, final score). Plays are graded
+  automatically against the current spread once a final score is entered.
+- Public betting percentages aren't pulled automatically yet: Action Network and SportsBettingDime don't offer them
+  for reuse, so that needs a licensed data source or manual entry.
 
 ## Reliability, off-season and keep-alive
 

@@ -6,12 +6,12 @@ const POS = ["QB", "RB", "WR", "TE"];
 const POS_NAME = { QB: "quarterbacks", RB: "running backs", WR: "wide receivers", TE: "tight ends" };
 const RECENT = 3;
 const PLAYOFF_WEEKS = new Set([15, 16, 17]);
-const PAGES = ["home", "matchups", "start-sit", "my-team", "trade", "players", "schedule", "teams", "about", "how-it-works", "privacy", "terms", "login", "signup", "forgot", "reset", "account", "blog", "write", "notfound"];
+const PAGES = ["home", "matchups", "start-sit", "my-team", "trade", "players", "schedule", "teams", "about", "how-it-works", "privacy", "terms", "login", "signup", "forgot", "reset", "account", "forum", "write", "moderate", "gambling", "notfound"];
 const PAGE_TITLES = {
   home: "Fantasy Football Matchups, Start/Sit and Trade Analyzer", "start-sit": "Start / Sit", "my-team": "My Team",
   trade: "Trade Analyzer", players: "Player Usage", schedule: "Strength of Schedule", teams: "Team Tendencies",
   about: "About", "how-it-works": "How It Works", privacy: "Privacy", terms: "Terms of Use",
-  blog: "Blog", write: "Write", notfound: "Page not found", post: "Article",
+  gambling: "Gambling", forum: "Forum", write: "Your threads", moderate: "Review submissions", notfound: "Page not found", post: "Thread",
   login: "Log in", signup: "Create account", forgot: "Reset password", reset: "Set new password", account: "Your account",
 };
 
@@ -21,7 +21,7 @@ const CLEAN = !!window.TSM_CLEAN;
 const BASE = window.TSM_BASE || "";
 const routePath = r => (r === "home" ? "/" : `/${r}/`);
 const STATIC_ROUTE = /^(player\/[a-z0-9-]+|team\/[a-z]{2,3})$/;   // pre-built pages (full page loads)
-function isRoute(r) { return PAGES.includes(r) || POS.includes(String(r).toUpperCase()) || /^blog\/[a-z0-9-]+$/.test(r) || STATIC_ROUTE.test(r); }
+function isRoute(r) { return PAGES.includes(r) || POS.includes(String(r).toUpperCase()) || /^(forum|blog)\/[a-z0-9-]+$/.test(r) || STATIC_ROUTE.test(r); }
 function currentRoute() {
   if (CLEAN) return location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase() || "home";
   return location.hash.slice(1).toLowerCase();
@@ -236,7 +236,7 @@ function boot() {
   page.addEventListener("click", onClick);
   page.addEventListener("input", onInput);
   page.addEventListener("change", onInput);
-  page.addEventListener("submit", e => { e.preventDefault(); onAuthSubmit(e); onSettingsSubmit(e); onImportSubmit(e); });
+  page.addEventListener("submit", e => { e.preventDefault(); onAuthSubmit(e); onSettingsSubmit(e); onImportSubmit(e); onReplySubmit(e); onBetSubmit(e); });
   $("#playerDialog").addEventListener("click", e => {
     if (e.target.id === "playerDialog") return closePlayer();
     onClick(e);
@@ -263,12 +263,12 @@ function boot() {
 function route(scroll) {
   const h = currentRoute();
   if (POS.includes(h.toUpperCase())) { state.page = "matchups"; state.pos = h.toUpperCase(); state.sort = null; }
-  else if (/^blog\/[a-z0-9-]+$/.test(h)) { state.page = "post"; state.slug = h.slice(5); }
-  else if (h === "news") state.page = "blog";
+  else if (/^(forum|blog)\/[a-z0-9-]+$/.test(h)) { state.page = "post"; state.slug = h.split("/")[1]; }
+  else if (h === "news" || h === "blog") state.page = "forum";
   else if (STATIC_ROUTE.test(h)) state.page = "static";
   else state.page = PAGES.includes(h) ? h : (CLEAN && h !== "home" ? "notfound" : "home");
   if (state.page === "matchups" && !POS.includes(state.pos)) state.pos = "QB";
-  const navPage = { post: "blog", write: "blog" }[state.page] || state.page;
+  const navPage = { post: "forum", write: "forum", moderate: "forum" }[state.page] || state.page;
   document.querySelectorAll("#nav a").forEach(a => {
     if (a.dataset.page === navPage) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
@@ -322,7 +322,7 @@ function render() {
   const fn = { home: renderHome, matchups: renderMatchups, "start-sit": renderStartSit, "my-team": renderMyTeam,
     players: renderPlayers, schedule: renderSchedule, teams: renderTeams, trade: renderTrade, about: renderAbout, "how-it-works": renderHow, privacy: renderPrivacy, terms: renderTerms,
     login: renderLogin, signup: renderSignup, forgot: renderForgot, reset: renderReset, account: renderAccount,
-    blog: renderBlog, post: renderPost, write: renderWrite, notfound: renderNotFound,
+    forum: renderBlog, gambling: renderGambling, post: renderPost, write: renderWrite, moderate: renderModerate, notfound: renderNotFound,
     static: () => { if (!$("#page [data-static]")) renderNotFound(); } }[state.page];
   // Use the same search-friendly titles as the pre-built pages.
   const T = window.TSM_TITLES || {};
@@ -345,7 +345,7 @@ function render() {
   if (state.page === "home" && $("#homePosts")) loadPosts().then(posts => {
     const box = $("#homePosts"); if (!box || !posts.length) return;
     box.hidden = false;
-    box.innerHTML = `<div class="section-head"><h2>From the blog</h2><a href="#blog">All articles →</a></div>
+    box.innerHTML = `<div class="section-head"><h2>From the forum</h2><a href="#forum">All threads →</a></div>
       <div class="post-grid">${posts.slice(0, 3).map(p => postCard(p)).join("")}</div>`;
     cleanLinks(box);
   });
@@ -1779,6 +1779,7 @@ async function loadCloud() {
   account.activeTeamId = account.profile.active_team_id || (account.teams[0] && account.teams[0].id) || null;
   const adm = await sb.rpc("is_admin");
   account.isAdmin = adm.data === true;
+  if (account.isAdmin) pendingCount();
   // First login on this device: bring over a team built while logged out.
   const local = store.get("tsm-roster", null);
   if (!account.teams.length && Array.isArray(local) && local.length) {
@@ -1812,13 +1813,13 @@ function initAuth() {
       clearSettingsCaches(); renderAcct(); render();
     }
     renderAcct();
-    if (firstCheck && !account.user && ["account", "write"].includes(state.page)) render();
+    if (firstCheck && !account.user && ["account", "write", "moderate"].includes(state.page)) render();
   });
 }
 
 function renderAcct() {
   const html = signedIn()
-    ? `<a class="acct-chip" href="#account" title="Your account"><span class="acct-av">${esc(initials(displayName()) || "?")}</span><span class="acct-name">${esc(displayName())}</span></a>`
+    ? (account.isAdmin && blog.pending ? `<a class="btn small mod-pill" href="#moderate" title="Forum posts waiting for your approval">Review ${blog.pending}</a>` : "") + `<a class="acct-chip" href="#account" title="Your account"><span class="acct-av">${esc(initials(displayName()) || "?")}</span><span class="acct-name">${esc(displayName())}</span></a>`
     : `<a class="btn small ghost-inv" href="#login">Log in</a><a class="btn small" href="#signup">Sign up</a>`;
   const a = $("#acct"); if (a) a.innerHTML = sb ? html : "";
   cleanLinks($("#acct"));
@@ -2494,7 +2495,8 @@ function renderAccount() {
         ${importBox("account")}
         <div class="section-head"><h2>Account</h2></div>
         <div class="panel panel-pad acct-actions">
-          ${account.isAdmin ? `<a class="btn primary" href="#write">Write a blog post</a>` : ""}
+          ${account.isAdmin ? `<a class="btn primary" href="#moderate">Review submissions${blog.pending ? ` (${blog.pending})` : ""}</a>` : ""}
+          <a class="btn" href="#write">Your threads</a>
           <a class="btn" href="#reset">Change password</a>
           <button type="button" class="btn" data-action="logout">Log out</button>
           <details class="danger"><summary>Delete account</summary>
@@ -2580,8 +2582,16 @@ Object.assign(ACTIONS, {
   },
 });
 // ================================================================== BLOG
-// Posts stored in Supabase; anyone can read published posts, only admins can write.
-const blog = { posts: null, current: null, editing: null, list: null, preview: false };
+// Forum: threads (articles, stats, advice) and replies in Supabase. Anyone can read published ones; any member can
+// write, and new threads, edits and replies wait for an admin's approval (enforced by the database, not just here).
+const blog = { posts: null, current: null, editing: null, list: null, preview: false, kind: "all", replies: null, queue: null, pending: 0 };
+const KINDS = { article: "Article", stats: "Stats", advice: "Advice" };
+const KIND_HINT = {
+  article: "Analysis, rankings, a take you want to share.",
+  stats: "Numbers and tables. Markdown tables work: | Player | Targets |",
+  advice: "Ask the community: start/sit, trades, waivers, keepers.",
+};
+const STATUS_LABEL = { draft: ["Draft", "mid"], pending: ["Waiting for approval", "q"], published: ["Published", "ok"], rejected: ["Not approved", "out"] };
 
 function timeAgo(iso) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -2592,17 +2602,20 @@ function timeAgo(iso) {
 }
 function fmtDate(iso) { return iso ? new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : ""; }
 function slugify(t) { return String(t || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, ""); }
-function postPath(slug) { return CLEAN ? `/blog/${slug}/` : "#blog"; }
+function postPath(slug) { return CLEAN ? `/forum/${slug}/` : "#forum"; }
 // Markdown -> safe HTML. Raw HTML is escaped; DOMPurify removes anything unsafe that's left.
-function mdToHtml(md) {
+// Links in members' posts get rel="ugc nofollow" (what search engines ask for user-written content).
+function mdToHtml(md, ugc) {
   if (!window.marked || !window.DOMPurify) return `<p>${esc(md || "")}</p>`;
-  const html = window.marked.parse(String(md || "").replace(/&/g, "&amp;").replace(/</g, "&lt;"), { gfm: true, breaks: false });
-  return window.DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+  const html = window.marked.parse(String(md || "").replace(/&/g, "&amp;").replace(/</g, "&lt;"), { gfm: true, breaks: true });
+  const clean = window.DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+  return ugc ? clean.replace(/rel="noopener"/g, 'rel="noopener ugc nofollow"') : clean;
 }
 if (window.DOMPurify) window.DOMPurify.addHook("afterSanitizeAttributes", n => {
   if (n.tagName === "A" && /^https?:/i.test(n.getAttribute("href") || "")) { n.setAttribute("target", "_blank"); n.setAttribute("rel", "noopener"); }
   if (n.tagName === "IMG") { n.setAttribute("loading", "lazy"); if (!n.getAttribute("alt")) n.setAttribute("alt", ""); }
 });
+const isStaff = p => !p.author_name || p.author_name === "The Sports Mattress";
 
 // Supabase reads that the page waits on give up after a few seconds (then the built copy is used).
 const within = (promise, ms = 5000) => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
@@ -2611,38 +2624,51 @@ async function loadPosts(force) {
   blog.posts = (D.posts || []).slice();
   if (sb) {
     try {
-      const { data, error } = await within(sb.from("posts").select("id,slug,title,excerpt,cover_url,tags,author_name,published_at,updated_at,status")
-        .eq("status", "published").order("published_at", { ascending: false }).limit(200));
+      const { data, error } = await within(sb.from("posts").select("id,slug,title,excerpt,cover_url,tags,author_name,published_at,updated_at,status,kind,reply_count")
+        .eq("status", "published").order("published_at", { ascending: false }).limit(300));
       if (!error && data) blog.posts = data;
     } catch (e) { /* Supabase unreachable: keep the copy built into data.json */ }
   }
   return blog.posts;
 }
+function kindTag(k) { return `<span class="tag kind-${esc(k || "article")}">${esc(KINDS[k] || "Article")}</span>`; }
 function postCard(p, big) {
   return `<a class="panel post-card${big ? " big" : ""}" href="${postPath(p.slug)}" data-post="${esc(p.slug)}">
     ${p.cover_url ? `<span class="post-cover" style="background-image:url('${esc(p.cover_url)}')" role="img" aria-label=""></span>` : `<span class="post-cover blank" aria-hidden="true"></span>`}
-    <span class="post-card-body"><span class="post-meta">${esc(fmtDate(p.published_at))}${p.author_name ? ` · ${esc(p.author_name)}` : ""}</span>
-      <span class="post-card-title">${esc(p.title)}</span>${p.excerpt ? `<span class="post-card-ex">${esc(p.excerpt)}</span>` : ""}
-      ${(p.tags || []).length ? `<span class="post-tags">${p.tags.map(t => `<span class="tag mid">${esc(t)}</span>`).join("")}</span>` : ""}</span></a>`;
+    <span class="post-card-body"><span class="post-meta">${kindTag(p.kind)} ${esc(fmtDate(p.published_at))}${p.author_name ? ` · ${esc(p.author_name)}` : ""}</span>
+      <span class="post-card-title">${esc(p.title)}</span>${p.excerpt ? `<span class="post-card-ex">${esc(p.excerpt)}</span>` : ""}</span></a>`;
+}
+function threadRow(p) {
+  return `<a class="thread-row" href="${postPath(p.slug)}">
+    <span class="thread-main">${kindTag(p.kind)}<b>${esc(p.title)}</b>${p.excerpt ? `<small class="muted">${esc(p.excerpt)}</small>` : ""}</span>
+    <span class="thread-meta"><span>${esc(p.author_name || "The Sports Mattress")}</span><span>${esc(timeAgo(p.published_at))}</span>
+      <span class="thread-replies" title="Replies">💬 ${p.reply_count || 0}</span></span></a>`;
+}
+function startThreadBtn(cls = "btn primary") {
+  return `<a class="${cls}" href="#write" data-action="newPost">Start a thread</a>`;
 }
 
-// ---------------------------------------------------------------- blog index + post
+// ---------------------------------------------------------------- forum index + thread
 function renderBlog() {
+  const k = blog.kind;
   $("#page").innerHTML = `
-    <div class="pro-head">${pageHead("Blog", "The Sports Mattress blog", "Articles, rankings and advice from The Sports Mattress.")}
-      ${account.isAdmin ? `<a class="btn primary" href="#write">Write a post</a>` : ""}</div>
-    <div id="blogList"><p class="loading">Loading articles…</p></div>`;
+    <div class="pro-head">${pageHead("Forum", "The Sports Mattress forum", "Articles, stats and start/sit questions from fantasy managers. Every post is reviewed before it goes up.")}
+      <div class="row-actions">${account.isAdmin ? `<a class="btn" href="#moderate">Review${blog.pending ? ` (${blog.pending})` : ""}</a>` : ""}${startThreadBtn()}</div></div>
+    <div class="seg seg-wrap forum-filter" role="group" aria-label="Show">${[["all", "All"], ["article", "Articles"], ["stats", "Stats"], ["advice", "Advice"]].map(([v, l]) =>
+      `<button type="button" data-action="forumKind" data-k="${v}" aria-pressed="${k === v}">${l}</button>`).join("")}</div>
+    <div id="blogList"><p class="loading">Loading threads…</p></div>`;
   loadPosts().then(posts => {
-    const box = $("#blogList"); if (!box) return;
-    box.innerHTML = posts.length ? `<div class="post-grid">${posts.map((p, i) => postCard(p, i === 0)).join("")}</div>`
-      : `<div class="panel panel-pad empty">No articles yet. Check back soon${account.isAdmin ? `, or <a href="#write">write the first one</a>` : ""}.</div>`;
+    const box = $("#blogList"); if (!box || state.page !== "forum") return;
+    const list = posts.filter(p => k === "all" || (p.kind || "article") === k);
+    box.innerHTML = list.length ? `<div class="panel thread-list">${list.map(threadRow).join("")}</div>`
+      : `<div class="panel panel-pad empty">No ${k === "all" ? "threads" : KINDS[k].toLowerCase() + " threads"} yet. ${signedIn() ? `<a href="#write" data-action="newPost">Start the first one</a>.` : `<a href="#signup">Create a free account</a> to post.`}</div>`;
     cleanLinks(box);
   });
 }
 
 async function renderPost() {
   const slug = state.slug;
-  $("#page").innerHTML = `<p class="loading">Loading article…</p>`;
+  $("#page").innerHTML = `<p class="loading">Loading thread…</p>`;
   let post = null;
   if (sb) {
     try { const { data } = await within(sb.from("posts").select("*").eq("slug", slug).maybeSingle()); post = data; }
@@ -2653,125 +2679,179 @@ async function renderPost() {
   if (!post) return renderNotFound();
   blog.current = post;
   document.title = `${post.title} · The Sports Mattress`;
-  const url = (window.TSM_SB && window.TSM_SB.site ? window.TSM_SB.site : location.origin + "/") + `blog/${post.slug}/`;
+  const url = SITE + `forum/${post.slug}/`;
   const share = encodeURIComponent(url), text = encodeURIComponent(post.title);
+  const mine = signedIn() && post.author_id === account.user.id;
+  const st = STATUS_LABEL[post.status];
   $("#page").innerHTML = `
     <article class="post">
-      ${post.status === "draft" ? `<div class="panel panel-pad off-note"><strong>Draft.</strong> <span class="muted">Only admins can see this until it's published.</span></div>` : ""}
-      <a href="#blog" class="post-back">← All articles</a>
+      ${post.status !== "published" ? `<div class="panel panel-pad off-note"><span class="badge ${st[1]}">${st[0]}</span> <span class="muted">${post.status === "pending" ? "Only you and the moderators can see this until it's approved." : post.status === "rejected" ? esc(post.review_note || "A moderator didn't approve this thread.") : "Only you can see this draft."}</span></div>` : ""}
+      <a href="#forum" class="post-back">← Forum</a>
+      <div class="post-kind">${kindTag(post.kind)}</div>
       <h1 class="post-title">${esc(post.title)}</h1>
       ${post.excerpt ? `<p class="post-dek">${esc(post.excerpt)}</p>` : ""}
       <div class="post-byline"><span>${esc(post.author_name || "The Sports Mattress")}</span><span>${esc(fmtDate(post.published_at || post.created_at))}</span>
         ${(post.tags || []).map(t => `<span class="tag mid">${esc(t)}</span>`).join("")}</div>
       ${post.cover_url ? `<img class="post-hero" src="${esc(post.cover_url)}" alt="">` : ""}
-      <div class="post-body">${mdToHtml(post.body_md)}</div>
+      <div class="post-body">${mdToHtml(post.body_md, !isStaff(post))}</div>
       <div class="post-share"><span class="muted">Share:</span>
         <a class="btn small" href="https://twitter.com/intent/tweet?url=${share}&text=${text}" target="_blank" rel="noopener">X / Twitter</a>
         <a class="btn small" href="https://www.facebook.com/sharer/sharer.php?u=${share}" target="_blank" rel="noopener">Facebook</a>
         <a class="btn small" href="https://www.reddit.com/submit?url=${share}&title=${text}" target="_blank" rel="noopener">Reddit</a>
         <button type="button" class="btn small" data-action="copyLink" data-url="${esc(url)}">Copy link</button>
-        ${account.isAdmin ? `<button type="button" class="btn small primary" data-action="editPost" data-id="${post.id}">Edit</button>` : ""}</div>
+        ${account.isAdmin || mine ? `<button type="button" class="btn small primary" data-action="editPost" data-id="${post.id}">Edit</button>` : ""}</div>
+      ${post.status === "published" ? `<section class="replies" id="replies"><h2>Replies</h2><p class="loading">Loading replies…</p></section>` : ""}
       <section class="more-posts" id="morePosts" hidden></section>
     </article>`;
   cleanLinks($("#page"));
+  if (post.status === "published") loadReplies(post);
   const others = (await loadPosts()).filter(p => p.slug !== slug).slice(0, 3);
   const box = $("#morePosts");
   if (box && others.length && state.slug === slug) {
-    box.innerHTML = `<div class="section-head"><h2>More articles</h2><a href="#blog">All articles →</a></div><div class="post-grid">${others.map(p => postCard(p)).join("")}</div>`;
+    box.innerHTML = `<div class="section-head"><h2>More threads</h2><a href="#forum">All threads →</a></div><div class="post-grid">${others.map(p => postCard(p)).join("")}</div>`;
     box.hidden = false;
     cleanLinks(box);
   }
+}
+async function loadReplies(post) {
+  let list = (D.replies || {})[post.id] || [];
+  if (sb) {
+    try {
+      const { data, error } = await within(sb.from("post_replies").select("*").eq("post_id", post.id).order("created_at"));
+      if (!error && data) list = data;
+    } catch (e) { /* built copy */ }
+  }
+  const box = $("#replies"); if (!box || blog.current !== post) return;
+  const replyHtml = r => `<div class="reply${r.status !== "published" ? " pending" : ""}" id="r-${esc(r.id)}">
+      <div class="reply-head"><b>${esc(r.author_name || "Member")}</b><span class="muted">${esc(timeAgo(r.created_at))}</span>
+        ${r.status === "pending" ? `<span class="badge q">Waiting for approval</span>` : r.status === "rejected" ? `<span class="badge out">Not approved</span>` : ""}
+        ${account.isAdmin || (signedIn() && r.author_id === account.user.id) ? `<button type="button" class="link-btn" data-action="replyDelete" data-id="${esc(r.id)}">Delete</button>` : ""}</div>
+      <div class="post-body reply-body">${mdToHtml(r.body_md, r.author_name !== "The Sports Mattress")}</div></div>`;
+  const shown = list.filter(r => r.status === "published" || (signedIn() && r.author_id === account.user.id) || account.isAdmin);
+  box.innerHTML = `<h2>Replies${shown.length ? ` <span class="muted">(${list.filter(r => r.status === "published").length})</span>` : ""}</h2>
+    ${shown.length ? shown.map(replyHtml).join("") : `<p class="muted">No replies yet.${post.kind === "advice" ? " Help them out." : ""}</p>`}
+    ${signedIn() ? `<form id="replyForm" class="reply-form" novalidate>
+        <label for="replyBody">Add a reply</label>
+        <textarea id="replyBody" rows="4" maxlength="10000" placeholder="${post.kind === "advice" ? "Your advice. Who would you start, and why?" : "Share your take."}"></textarea>
+        <p class="auth-msg" id="replyMsg" role="alert"></p>
+        <div class="row-actions"><button type="submit" class="btn primary">Post reply</button><small class="muted">${account.isAdmin ? "Your replies post right away." : "Replies show up once a moderator approves them."}</small></div></form>`
+      : `<p class="panel panel-pad"><a href="#login">Log in</a> or <a href="#signup">create a free account</a> to reply.</p>`}`;
+  cleanLinks(box);
+}
+async function onReplySubmit(e) {
+  if (e.target.id !== "replyForm") return;
+  const post = blog.current, body = $("#replyBody").value.trim(), msg = $("#replyMsg");
+  if (!post || !body) { msg.textContent = "Write something first."; msg.className = "auth-msg bad"; return; }
+  const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+  const row = { post_id: post.id, body_md: body };
+  if (account.isAdmin) row.status = "published";
+  const { error } = await sb.from("post_replies").insert(row);
+  btn.disabled = false;
+  if (error) { msg.textContent = friendlyError(error); msg.className = "auth-msg bad"; return; }
+  toast(account.isAdmin ? "Reply posted" : "Thanks! Your reply will show once a moderator approves it.");
+  loadReplies(post);
 }
 
 function renderNotFound() {
   $("#page").innerHTML = `${pageHead("404", "Page not found", "That page doesn't exist or has moved.")}
     <p><a class="btn primary" href="#home">Go to this week's matchups</a></p>
-    <p class="muted">Or try the <a href="#trade">Trade Analyzer</a>, <a href="#start-sit">Start / Sit</a> or the <a href="#blog">blog</a>.</p>`;
+    <p class="muted">Or try the <a href="#trade">Trade Analyzer</a>, <a href="#start-sit">Start / Sit</a> or the <a href="#forum">forum</a>.</p>`;
   cleanLinks($("#page"));
 }
 
-// ---------------------------------------------------------------- write (admins)
+// ---------------------------------------------------------------- write (any member; admins publish directly)
 async function renderWrite() {
   if (!sb) { $("#page").innerHTML = noAuth(); return; }
   if (!account.ready) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; return; }
   if (!signedIn()) { navigate("login"); return; }
   if (!account.loaded) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; return; }
-  if (!account.isAdmin) {
-    $("#page").innerHTML = `${pageHead("Blog", "Write", "")}<div class="panel panel-pad">Only site admins can write posts. If you should have access, contact <a href="mailto:${CONTACT}">${CONTACT}</a>.</div>`;
-    return;
-  }
+  const admin = account.isAdmin;
   if (!blog.list) {
-    const { data, error } = await sb.from("posts").select("*").order("updated_at", { ascending: false });
+    let q = sb.from("posts").select("*").order("updated_at", { ascending: false });
+    if (!admin) q = q.eq("author_id", account.user.id);
+    const { data, error } = await q;
     blog.list = error ? [] : data;
   }
   const e = blog.editing;
-  const listHtml = blog.list.map(p => `<div class="list-row">
-      <div><b>${esc(p.title)}</b> <span class="badge ${p.status === "published" ? "ok" : "q"}">${p.status === "published" ? "Published" : "Draft"}</span>
-        <small class="muted" style="display:block">/blog/${esc(p.slug)}/ · updated ${esc(timeAgo(p.updated_at))}</small></div>
+  const listHtml = blog.list.map(p => { const st = STATUS_LABEL[p.status] || STATUS_LABEL.draft; return `<div class="list-row">
+      <div>${kindTag(p.kind)} <b>${esc(p.title)}</b> <span class="badge ${st[1]}">${st[0]}</span>
+        <small class="muted" style="display:block">${admin ? `${esc(p.author_name || "")} · ` : ""}updated ${esc(timeAgo(p.updated_at))}${p.status === "rejected" && p.review_note ? ` · Moderator: ${esc(p.review_note)}` : ""}</small></div>
       <div class="row-actions"><button type="button" class="btn small" data-action="editPost" data-id="${p.id}">Edit</button>
-        ${p.status === "published" ? `<a class="btn small" href="${postPath(p.slug)}">View</a>` : ""}</div></div>`).join("");
+        ${p.status === "published" ? `<a class="btn small" href="${postPath(p.slug)}">View</a>` : ""}</div></div>`; }).join("");
   if (!e) {
     $("#page").innerHTML = `
-      <div class="pro-head">${pageHead("Blog", "Write", "Write, save drafts and publish articles. Published posts appear on the blog right away.")}
-        <button type="button" class="btn primary" data-action="newPost">New post</button></div>
-      <div class="panel list">${listHtml || `<p class="empty">No posts yet. Click <b>New post</b> to write your first.</p>`}</div>`;
+      <div class="pro-head">${pageHead("Forum", admin ? "All threads" : "Your threads", admin ? "Every thread on the site. New member threads also show in Review." : "Start a thread, save drafts and see what's been approved.")}
+        <div class="row-actions">${admin ? `<a class="btn" href="#moderate">Review${blog.pending ? ` (${blog.pending})` : ""}</a>` : ""}<button type="button" class="btn primary" data-action="newPost">Start a thread</button></div></div>
+      <div class="panel list">${listHtml || `<p class="empty">No threads yet. Tap <b>Start a thread</b> to write your first.</p>`}</div>
+      ${admin ? "" : `<p class="muted" style="font-size:13px">Threads are reviewed before they go live, usually within a day. Keep it about fantasy football, be respectful, and don't post other people's paid content.</p>`}`;
     cleanLinks($("#page"));
     return;
   }
+  const kind = e.kind || "article";
+  const head = admin ? (e.status === "published" ? `Live at /forum/${esc(e.slug)}/` : "Draft: only you can see it until you publish.")
+    : e.status === "published" ? "This thread is live. Saving changes sends it back for approval." : e.status === "rejected" ? `Not approved${e.review_note ? `: ${esc(e.review_note)}` : ""}. Edit and resubmit.` : "Submit it and a moderator will review it, usually within a day.";
   $("#page").innerHTML = `
-    <div class="pro-head">${pageHead("Blog", e.id ? "Edit post" : "New post", e.status === "published" ? `Live at /blog/${esc(e.slug)}/` : "Draft: only admins can see it until you publish.")}
-      <button type="button" class="btn" data-action="closeEditor">← All posts</button></div>
+    <div class="pro-head">${pageHead("Forum", e.id ? "Edit thread" : "Start a thread", head)}
+      <button type="button" class="btn" data-action="closeEditor">← ${admin ? "All threads" : "Your threads"}</button></div>
     <form class="editor" id="postForm" novalidate>
       <div class="editor-main panel panel-pad">
-        <div class="field"><label for="peTitle">Title</label><input id="peTitle" type="text" maxlength="140" value="${esc(e.title || "")}" placeholder="A headline people will click"></div>
-        <div class="field"><label for="peSlug">Address</label><div class="slug-row"><span class="muted">sportsmattress.io/blog/</span><input id="peSlug" type="text" maxlength="80" value="${esc(e.slug || "")}" placeholder="auto-from-title"></div></div>
-        <div class="field"><label for="peExcerpt">Summary <small class="muted">(shown on cards and in Google, about 1–2 sentences)</small></label><textarea id="peExcerpt" rows="2" maxlength="300">${esc(e.excerpt || "")}</textarea></div>
-        <div class="field"><label>Article</label>
+        <div class="field"><label>Type</label><div class="seg seg-wrap" role="group" aria-label="Thread type">${Object.entries(KINDS).map(([k, l]) =>
+          `<button type="button" data-action="peKind" data-k="${k}" aria-pressed="${kind === k}">${l}</button>`).join("")}</div><small class="muted">${esc(KIND_HINT[kind])}</small></div>
+        <div class="field"><label for="peTitle">${kind === "advice" ? "Your question" : "Title"}</label><input id="peTitle" type="text" maxlength="140" value="${esc(e.title || "")}" placeholder="${kind === "advice" ? "Start Puka or Chase this week? (12-team PPR)" : "A headline people will click"}"></div>
+        ${admin ? `<div class="field"><label for="peSlug">Address</label><div class="slug-row"><span class="muted">sportsmattress.io/forum/</span><input id="peSlug" type="text" maxlength="80" value="${esc(e.slug || "")}" placeholder="auto-from-title" ${e.id && e.status === "published" ? "readonly" : ""}></div></div>` : ""}
+        <div class="field"><label for="peExcerpt">Summary <small class="muted">(optional, 1–2 sentences shown in the list and on Google)</small></label><textarea id="peExcerpt" rows="2" maxlength="300">${esc(e.excerpt || "")}</textarea></div>
+        <div class="field"><label>${kind === "advice" ? "Details" : kind === "stats" ? "Stats and notes" : "Article"}</label>
           <div class="md-toolbar" role="toolbar" aria-label="Formatting">
             <button type="button" data-md="bold" title="Bold"><b>B</b></button><button type="button" data-md="italic" title="Italic"><i>I</i></button>
             <button type="button" data-md="h2" title="Heading">H2</button><button type="button" data-md="h3" title="Subheading">H3</button>
             <button type="button" data-md="link" title="Link">Link</button><button type="button" data-md="ul" title="Bullet list">• List</button>
             <button type="button" data-md="ol" title="Numbered list">1. List</button><button type="button" data-md="quote" title="Quote">“ Quote</button>
+            <button type="button" data-md="table" title="Stats table">Table</button>
             <label class="md-upload" title="Insert image">Image<input type="file" accept="image/*" id="peImage" hidden></label>
             <span class="md-tabs"><button type="button" data-action="mdTab" data-v="write" aria-pressed="${!blog.preview}">Write</button><button type="button" data-action="mdTab" data-v="preview" aria-pressed="${blog.preview}">Preview</button></span>
           </div>
-          <textarea id="peBody" rows="22" ${blog.preview ? "hidden" : ""} placeholder="Write your article. **bold**, *italic*, ## Heading, - bullet, [link](https://...)">${esc(e.body_md || "")}</textarea>
+          <textarea id="peBody" rows="18" ${blog.preview ? "hidden" : ""} placeholder="${kind === "advice" ? "League size, scoring, your roster and the options you're choosing between." : "**bold**, *italic*, ## Heading, - bullet, [link](https://...)"}">${esc(e.body_md || "")}</textarea>
           <div class="post-body md-preview panel-pad" id="pePreview" ${blog.preview ? "" : "hidden"}>${blog.preview ? mdToHtml(e.body_md) : ""}</div>
         </div>
       </div>
       <aside class="editor-side">
         <div class="panel panel-pad editor-box">
-          <div class="field"><label for="peCover">Cover image</label>
+          <div class="field"><label for="peCover">Cover image <small class="muted">(optional)</small></label>
             ${e.cover_url ? `<img class="cover-prev" src="${esc(e.cover_url)}" alt="">` : ""}
-            <input id="peCover" type="file" accept="image/*"><small class="muted">JPG, PNG or WebP up to 5 MB. Wide images (1200×630) look best when shared.</small>
+            <input id="peCover" type="file" accept="image/*"><small class="muted">JPG, PNG or WebP up to 5 MB.</small>
             ${e.cover_url ? `<button type="button" class="link-btn" data-action="removeCover" style="font-size:13px">Remove cover</button>` : ""}</div>
-          <div class="field"><label for="peTags">Tags <small class="muted">(comma separated)</small></label><input id="peTags" type="text" value="${esc((e.tags || []).join(", "))}" placeholder="Rankings, Week 13, Waivers"></div>
-          <div class="field"><label for="peAuthor">Author</label><input id="peAuthor" type="text" maxlength="60" value="${esc(e.author_name || displayName())}"></div>
+          <div class="field"><label for="peTags">Tags <small class="muted">(comma separated)</small></label><input id="peTags" type="text" value="${esc((e.tags || []).join(", "))}" placeholder="Week 13, Waivers, Dynasty"></div>
+          ${admin ? `<div class="field"><label for="peAuthor">Author</label><input id="peAuthor" type="text" maxlength="60" value="${esc(e.author_name || "The Sports Mattress")}"></div>`
+            : `<p class="muted" style="margin:0;font-size:13px">Posting as <b>${esc(displayName())}</b>. Change your display name in <a href="#account">Your Account</a>.</p>`}
         </div>
         <div class="panel panel-pad editor-box">
           <p class="auth-msg" id="authMsg" role="alert"></p>
-          <button type="button" class="btn primary wide" data-action="savePost" data-publish="1">${e.status === "published" ? "Update published post" : "Publish"}</button>
-          <button type="button" class="btn wide" data-action="savePost" data-publish="0">${e.status === "published" ? "Unpublish (back to draft)" : "Save draft"}</button>
-          ${e.id ? `<button type="button" class="btn wide danger-ghost" data-action="deletePost" data-id="${e.id}">Delete post</button>` : ""}
+          ${admin ? `<button type="button" class="btn primary wide" data-action="savePost" data-to="published">${e.status === "published" ? "Update published thread" : "Publish"}</button>
+            <button type="button" class="btn wide" data-action="savePost" data-to="draft">${e.status === "published" ? "Unpublish (back to draft)" : "Save draft"}</button>`
+            : `<button type="button" class="btn primary wide" data-action="savePost" data-to="pending">${e.status === "pending" ? "Update submission" : "Submit for approval"}</button>
+            <button type="button" class="btn wide" data-action="savePost" data-to="draft">Save draft</button>`}
+          ${e.id ? `<button type="button" class="btn wide danger-ghost" data-action="deletePost" data-id="${e.id}">Delete thread</button>` : ""}
         </div>
       </aside>
     </form>`;
+  cleanLinks($("#page"));
 }
 function editorValues() {
   const e = blog.editing;
   e.title = $("#peTitle").value.trim();
-  e.slug = slugify($("#peSlug").value || e.title);
+  if ($("#peSlug")) e.slug = slugify($("#peSlug").value || e.title);
   e.excerpt = $("#peExcerpt").value.trim();
   if ($("#peBody")) e.body_md = $("#peBody").value;
   e.tags = $("#peTags").value.split(",").map(t => t.trim()).filter(Boolean).slice(0, 8);
-  e.author_name = $("#peAuthor").value.trim();
+  if ($("#peAuthor")) e.author_name = $("#peAuthor").value.trim();
   return e;
 }
 async function uploadImage(file, folder) {
   if (!file) return null;
   if (file.size > 5 * 1024 * 1024) { toast("Images must be 5 MB or smaller", "bad"); return null; }
   const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const base = account.isAdmin ? folder : `members/${account.user.id}`;
+  const path = `${base}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await sb.storage.from("blog").upload(path, file, { contentType: file.type, upsert: false });
   if (error) { toast("Upload failed: " + friendlyError(error), "bad"); return null; }
   return sb.storage.from("blog").getPublicUrl(path).data.publicUrl;
@@ -2779,6 +2859,10 @@ async function uploadImage(file, folder) {
 function mdInsert(kind) {
   const ta = $("#peBody"); if (!ta) return;
   const [a, b] = [ta.selectionStart, ta.selectionEnd], sel = ta.value.slice(a, b);
+  if (kind === "table") {
+    const t = "\n| Player | Targets | Yards | TD |\n|---|---|---|---|\n| Name | 0 | 0 | 0 |\n";
+    ta.setRangeText(t, a, b, "end"); ta.focus(); return;
+  }
   const wrap = { bold: ["**", "**", "bold text"], italic: ["*", "*", "italic text"], link: ["[", "](https://)", "link text"] }[kind];
   const line = { h2: "## ", h3: "### ", ul: "- ", ol: "1. ", quote: "> " }[kind];
   let ins, caret;
@@ -2787,43 +2871,260 @@ function mdInsert(kind) {
   ta.setRangeText(ins, a, b, "end"); ta.focus(); ta.setSelectionRange(caret, caret);
 }
 
+// ---------------------------------------------------------------- moderation (admins)
+async function pendingCount() {
+  if (!sb || !account.isAdmin) return 0;
+  const [p, r] = await Promise.all([
+    sb.from("posts").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    sb.from("post_replies").select("id", { count: "exact", head: true }).eq("status", "pending"),
+  ]);
+  blog.pending = (p.count || 0) + (r.count || 0);
+  renderAcct();
+  return blog.pending;
+}
+async function renderModerate() {
+  if (!sb) { $("#page").innerHTML = noAuth(); return; }
+  if (!account.ready || (signedIn() && !account.loaded)) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; return; }
+  if (!signedIn()) { navigate("login"); return; }
+  if (!account.isAdmin) { renderNotFound(); return; }
+  if (!blog.queue) {
+    const [p, r] = await Promise.all([
+      sb.from("posts").select("*").eq("status", "pending").order("submitted_at", { ascending: true }),
+      sb.from("post_replies").select("*, posts(title, slug)").eq("status", "pending").order("created_at", { ascending: true }),
+    ]);
+    blog.queue = { posts: p.data || [], replies: r.data || [] };
+    blog.pending = blog.queue.posts.length + blog.queue.replies.length; renderAcct();
+  }
+  const Q = blog.queue;
+  const postHtml = p => `<div class="panel mod-item" id="m-${p.id}">
+      <div class="mod-head">${kindTag(p.kind)}<b>${esc(p.title)}</b><span class="muted">by ${esc(p.author_name || "Member")} · ${esc(timeAgo(p.submitted_at || p.updated_at))}</span></div>
+      ${p.excerpt ? `<p class="muted" style="margin:0">${esc(p.excerpt)}</p>` : ""}
+      <details><summary>Read it</summary>${p.cover_url ? `<img class="cover-prev" src="${esc(p.cover_url)}" alt="">` : ""}<div class="post-body mod-body">${mdToHtml(p.body_md, true)}</div></details>
+      <div class="mod-actions"><button type="button" class="btn small primary" data-action="modPost" data-id="${p.id}" data-to="published">Approve</button>
+        <input type="text" maxlength="500" placeholder="Reason (shown to the author)" id="note-${p.id}">
+        <button type="button" class="btn small" data-action="modPost" data-id="${p.id}" data-to="rejected">Reject</button></div></div>`;
+  const replyHtml = r => `<div class="panel mod-item" id="m-${r.id}">
+      <div class="mod-head"><b>${esc(r.author_name || "Member")}</b><span class="muted">replied to <a href="${postPath(r.posts ? r.posts.slug : "")}">${esc(r.posts ? r.posts.title : "a thread")}</a> · ${esc(timeAgo(r.created_at))}</span></div>
+      <div class="post-body mod-body">${mdToHtml(r.body_md, true)}</div>
+      <div class="mod-actions"><button type="button" class="btn small primary" data-action="modReply" data-id="${r.id}" data-to="published">Approve</button>
+        <button type="button" class="btn small" data-action="modReply" data-id="${r.id}" data-to="rejected">Reject</button></div></div>`;
+  $("#page").innerHTML = `
+    <div class="pro-head">${pageHead("Forum", "Review submissions", "New threads, edits and replies from members. Nothing shows on the site until you approve it.")}
+      <div class="row-actions"><a class="btn" href="#write">All threads</a><button type="button" class="btn" data-action="modRefresh">Refresh</button></div></div>
+    <section class="section"><div class="section-head"><h2>Threads</h2><span class="muted">${Q.posts.length} waiting</span></div>
+      ${Q.posts.length ? Q.posts.map(postHtml).join("") : `<p class="panel panel-pad empty">Nothing waiting.</p>`}</section>
+    <section class="section"><div class="section-head"><h2>Replies</h2><span class="muted">${Q.replies.length} waiting</span></div>
+      ${Q.replies.length ? Q.replies.map(replyHtml).join("") : `<p class="panel panel-pad empty">Nothing waiting.</p>`}</section>`;
+  cleanLinks($("#page"));
+}
+
 Object.assign(ACTIONS, {
   copyLink: el => {
     const u = el.dataset.url;
     (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast("Link copied"), () => toast(u));
   },
-  newPost: () => { blog.editing = { status: "draft", tags: [] }; blog.preview = false; navigate("write"); render(); },
+  forumKind: el => { blog.kind = el.dataset.k; render(); },
+  newPost: (el, ev) => {
+    if (ev) ev.preventDefault();
+    if (!signedIn()) { toast("Log in or create a free account to post"); navigate(account.ready ? "signup" : "login"); return; }
+    blog.editing = { status: "draft", tags: [], kind: blog.kind !== "all" ? blog.kind : "article" }; blog.preview = false; navigate("write"); render();
+  },
   editPost: async el => {
     const { data, error } = await sb.from("posts").select("*").eq("id", el.dataset.id).single();
     if (error) return toast(friendlyError(error), "bad");
     blog.editing = data; blog.preview = false; navigate("write"); render(); window.scrollTo(0, 0);
   },
   closeEditor: () => { blog.editing = null; render(); },
+  peKind: el => { editorValues(); blog.editing.kind = el.dataset.k; render(); },
   mdTab: el => { editorValues(); blog.preview = el.dataset.v === "preview"; render(); },
   removeCover: () => { editorValues(); blog.editing.cover_url = null; render(); },
   savePost: async el => {
     const e = editorValues(), msg = $("#authMsg"), say = t => { msg.textContent = t; msg.className = "auth-msg bad"; };
-    const publish = el.dataset.publish === "1";
-    if (!e.title) return say("Add a title.");
-    if (!e.slug) return say("Add an address (letters and numbers).");
-    if (publish && !e.body_md.trim()) return say("Write the article before publishing.");
-    const status = publish ? "published" : "draft";
-    const row = { title: e.title, slug: e.slug, excerpt: e.excerpt || null, body_md: e.body_md || "", tags: e.tags,
-      author_name: e.author_name || null, cover_url: e.cover_url || null, status };
+    const to = el.dataset.to, admin = account.isAdmin;
+    if (!e.title) return say(e.kind === "advice" ? "Add your question." : "Add a title.");
+    if (to !== "draft" && !(e.body_md || "").trim() && e.kind !== "advice") return say("Write something before submitting.");
+    let slug = e.slug || slugify(e.title);
+    if (!slug) return say("Use some letters or numbers in the title.");
+    // Members' addresses get a short suffix so two threads with the same title don't collide.
+    if (!e.id && !admin) slug = `${slug.slice(0, 72)}-${Math.random().toString(36).slice(2, 7)}`;
+    const row = { title: e.title, excerpt: e.excerpt || null, body_md: e.body_md || "", tags: e.tags, kind: e.kind || "article",
+      cover_url: e.cover_url || null, status: to };
+    if (!e.id || admin) row.slug = slug;
+    if (admin) row.author_name = e.author_name || "The Sports Mattress";
     el.disabled = true;
     const q = e.id ? sb.from("posts").update(row).eq("id", e.id).select().single() : sb.from("posts").insert(row).select().single();
     const { data, error } = await q;
     el.disabled = false;
-    if (error) return say(/duplicate|unique/i.test(error.message) ? "Another post already uses that address. Change it and try again." : friendlyError(error));
-    blog.editing = data; blog.list = null; blog.posts = null;
-    toast(publish ? "Published! It's live on the blog." : e.status === "published" ? "Moved back to drafts" : "Draft saved");
+    if (error) return say(/duplicate|unique/i.test(error.message) ? "Another thread already uses that address. Change the title or address and try again." : friendlyError(error));
+    blog.editing = null; blog.list = null; blog.posts = null;
+    toast(to === "published" ? "Published! It's live in the forum." : to === "pending" ? "Submitted! It will go live once a moderator approves it." : "Draft saved");
+    if (to === "published" && data) { navigate(`forum/${data.slug}`); return; }
     render();
   },
   deletePost: async el => {
-    if (el.dataset.sure !== "1") { el.dataset.sure = "1"; el.textContent = "Tap again to delete"; setTimeout(() => { if (el.isConnected) { el.dataset.sure = ""; el.textContent = "Delete post"; } }, 3000); return; }
+    if (el.dataset.sure !== "1") { el.dataset.sure = "1"; el.textContent = "Tap again to delete"; setTimeout(() => { if (el.isConnected) { el.dataset.sure = ""; el.textContent = "Delete thread"; } }, 3000); return; }
     const { error } = await sb.from("posts").delete().eq("id", el.dataset.id);
     if (error) return toast(friendlyError(error), "bad");
-    blog.editing = null; blog.list = null; blog.posts = null; toast("Post deleted"); render();
+    blog.editing = null; blog.list = null; blog.posts = null; toast("Thread deleted"); render();
+  },
+  replyDelete: async el => {
+    const { error } = await sb.from("post_replies").delete().eq("id", el.dataset.id);
+    if (error) return toast(friendlyError(error), "bad");
+    toast("Reply deleted"); if (blog.current) loadReplies(blog.current);
+  },
+  modPost: async el => {
+    const to = el.dataset.to, id = el.dataset.id, note = ($(`#note-${id}`) || {}).value || null;
+    const { error } = await sb.from("posts").update(to === "rejected" ? { status: to, review_note: note } : { status: to, review_note: null }).eq("id", id);
+    if (error) return toast(friendlyError(error), "bad");
+    blog.queue.posts = blog.queue.posts.filter(p => p.id !== id); blog.posts = null; blog.list = null;
+    toast(to === "published" ? "Approved. It's live." : "Rejected. The author can see your reason."); renderModerate();
+  },
+  modReply: async el => {
+    const to = el.dataset.to, id = el.dataset.id;
+    const { error } = await sb.from("post_replies").update({ status: to }).eq("id", id);
+    if (error) return toast(friendlyError(error), "bad");
+    blog.queue.replies = blog.queue.replies.filter(r => r.id !== id);
+    toast(to === "published" ? "Reply approved" : "Reply rejected"); renderModerate();
+  },
+  modRefresh: () => { blog.queue = null; renderModerate(); },
+});
+
+// ---------------------------------------------------------------- Gambling: reverse line movement (RLM)
+// The system: when a team has more than 65% of the public bets but its line moves in its favor (it should move
+// against it), books are taking sharp money on the other side, so we fade the public team at the current number.
+// Spreads are stored for the public side (Bengals -5 -> -3 is a move in their favor: the number went up).
+const RLM = { minPublic: 65, minMove: 0.5 };
+const RLM_HISTORY = { NFL: [48, 34], NCAAF: [88, 44] };   // all-time record before the site started tracking
+const bet = { games: null, editing: null, error: "" };
+const spr = n => (n > 0 ? "+" : "") + (Number.isInteger(+n) ? (+n).toFixed(0) : (+n).toFixed(1)).replace(/^\+?0$/, "PK");
+const pctTxt = (w, l) => (w + l ? `${Math.round(w / (w + l) * 1000) / 10}%` : "—");
+function rlmEval(g) {
+  const move = +g.current_spread - +g.open_spread;
+  const signal = +g.public_bets_pct > RLM.minPublic && move >= RLM.minMove;
+  const pub = g.public_side === "home" ? g.home : g.away, fade = g.public_side === "home" ? g.away : g.home;
+  const fadeLine = -(+g.current_spread);
+  let result = null;
+  if (g.away_score != null && g.home_score != null) {
+    const pubScore = g.public_side === "home" ? g.home_score : g.away_score, oppScore = g.public_side === "home" ? g.away_score : g.home_score;
+    const cover = pubScore - oppScore + +g.current_spread;        // > 0: public side covered
+    result = cover < 0 ? "W" : cover > 0 ? "L" : "P";
+  }
+  return { move, signal, pub, fade, fadeLine, result };
+}
+async function loadBets(force) {
+  if (bet.games && !force) return bet.games;
+  bet.games = [];
+  if (sb) {
+    try {
+      const { data, error } = await within(sb.from("betting_games").select("*").order("kickoff", { ascending: false }).limit(500), 8000);
+      if (!error && data) bet.games = data;
+    } catch (e) { bet.error = "Couldn't load this week's games. Refresh to try again."; }
+  }
+  return bet.games;
+}
+function rlmRecord(games, league) {
+  let w = 0, l = 0, p = 0;
+  games.forEach(g => { if (league && g.league !== league) return; const e = rlmEval(g); if (!e.signal || !e.result) return; if (e.result === "W") w++; else if (e.result === "L") l++; else p++; });
+  return { w, l, p };
+}
+function kickTxt(iso) { return iso ? new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "TBD"; }
+
+function renderGambling() {
+  const games = bet.games;
+  if (!games) { $("#page").innerHTML = `<p class="loading">Loading games…</p>`; loadBets().then(() => { if (state.page === "gambling") render(); }); return; }
+  const tracked = { NFL: rlmRecord(games, "NFL"), NCAAF: rlmRecord(games, "NCAAF") };
+  const all = lg => { const h = RLM_HISTORY[lg], t = tracked[lg]; return [h[0] + t.w, h[1] + t.l]; };
+  const [nw, nl] = all("NFL"), [cw, cl] = all("NCAAF");
+  const now = Date.now();
+  const rows = games.map(g => ({ g, e: rlmEval(g) }));
+  const open = rows.filter(r => r.e.result == null && (!r.g.kickoff || new Date(r.g.kickoff).getTime() > now - 4 * 3600e3));
+  const plays = open.filter(r => r.e.signal), watch = open.filter(r => !r.e.signal && +r.g.public_bets_pct > RLM.minPublic);
+  const graded = rows.filter(r => r.e.signal && r.e.result).slice(0, 40);
+  const card = (label, w, l, sub) => `<div class="tile panel"><span class="k">${label}</span><span class="v">${w}-${l}</span><span class="s">${pctTxt(w, l)}${sub ? ` · ${sub}` : ""}</span></div>`;
+  const playRow = ({ g, e }) => `<tr>
+      <td><span class="tag mid">${esc(g.league)}</span></td><td>${esc(kickTxt(g.kickoff))}</td>
+      <td>${esc(g.away)} @ ${esc(g.home)}</td>
+      <td><b>${esc(e.pub)}</b> ${Math.round(g.public_bets_pct)}% bets${g.public_money_pct != null ? ` <small class="muted">· ${Math.round(g.public_money_pct)}% money</small>` : ""}</td>
+      <td>${esc(e.pub)} ${spr(g.open_spread)} → ${spr(g.current_spread)}</td>
+      <td class="rlm-play">${e.signal ? `<b>${esc(e.fade)} ${spr(e.fadeLine)}</b>` : `<span class="muted">No move yet</span>`}</td>
+      ${account.isAdmin ? `<td><button type="button" class="btn small" data-action="betEdit" data-id="${g.id}">Edit</button></td>` : ""}</tr>`;
+  const resRow = ({ g, e }) => `<tr><td><span class="tag mid">${esc(g.league)}</span></td><td>${esc(kickTxt(g.kickoff))}</td><td>${esc(g.away)} ${g.away_score} @ ${esc(g.home)} ${g.home_score}</td>
+      <td>${esc(e.fade)} ${spr(e.fadeLine)}</td><td><span class="tag ${e.result === "W" ? "good" : e.result === "L" ? "bad" : "mid"}">${e.result === "W" ? "Win" : e.result === "L" ? "Loss" : "Push"}</span></td>
+      ${account.isAdmin ? `<td><button type="button" class="btn small" data-action="betEdit" data-id="${g.id}">Edit</button></td>` : ""}</tr>`;
+  const head = cols => `<thead><tr>${cols.map(c => `<th scope="col">${c}</th>`).join("")}${account.isAdmin ? `<th scope="col"></th>` : ""}</tr></thead>`;
+  $("#page").innerHTML = `
+    <div class="pro-head">${pageHead("Gambling", "Reverse line movement", `When more than ${RLM.minPublic}% of the public bets one team and the line still moves in that team's favor, sharp money is on the other side. We fade the public team.`)}
+      ${account.isAdmin ? `<button type="button" class="btn primary" data-action="betNew">Add a game</button>` : ""}</div>
+    ${bet.editing ? betForm() : ""}
+    <section class="rlm-tiles">
+      ${card("All-time record", nw + cw, nl + cl, "NFL + college")}${card("NFL", nw, nl)}${card("College football", cw, cl)}
+      ${card("Tracked on this site", tracked.NFL.w + tracked.NCAAF.w, tracked.NFL.l + tracked.NCAAF.l, `${tracked.NFL.p + tracked.NCAAF.p} push${tracked.NFL.p + tracked.NCAAF.p === 1 ? "" : "es"}`)}
+    </section>
+    ${bet.error ? `<p class="auth-msg bad">${esc(bet.error)}</p>` : ""}
+    <section class="section"><div class="section-head"><h2>This week's plays</h2><span class="muted">${plays.length} play${plays.length === 1 ? "" : "s"}</span></div>
+      ${plays.length ? `<div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${plays.map(playRow).join("")}</tbody></table></div>`
+        : `<p class="panel panel-pad empty">No reverse line movement plays yet this week. Lines move most in the last 24 hours before kickoff.</p>`}</section>
+    ${watch.length ? `<section class="section"><div class="section-head"><h2>Watching</h2><span class="muted">Public over ${RLM.minPublic}%, line hasn't moved their way</span></div>
+      <div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${watch.map(playRow).join("")}</tbody></table></div></section>` : ""}
+    ${graded.length ? `<section class="section"><div class="section-head"><h2>Results</h2><span class="muted">Graded at the line when the play was made</span></div>
+      <div class="table-box"><table class="rlm-table">${head(["League", "Date", "Final", "Play", "Result"])}<tbody>${graded.map(resRow).join("")}</tbody></table></div></section>` : ""}
+    <section class="panel panel-pad rlm-how"><h2>How the system works</h2>
+      <ol><li>Find games where one team has <b>more than ${RLM.minPublic}% of the public bets</b> against the spread.</li>
+        <li>Compare the opening line with the current line. With that much public money, books should move the line <b>against</b> the popular team.</li>
+        <li>If it moves the other way, toward the popular team, the big money is on the other side. <b>We take the other side</b> at the current number.</li></ol>
+      <p class="muted">Example: the Bengals open −5 and take 68% of the bets. If the line drops to −3, books are making Cincinnati cheaper despite the public money, so we take their opponent +3.</p>
+    </section>
+    <p class="muted rlm-legal">For entertainment and information only. Past results don't guarantee future results. Must be 21+ and in a state where sports betting is legal. If you or someone you know has a gambling problem, call 1-800-GAMBLER.</p>`;
+  cleanLinks($("#page"));
+}
+function betForm() {
+  const g = bet.editing, v = k => (g[k] == null ? "" : esc(String(g[k])));
+  const local = g.kickoff ? new Date(new Date(g.kickoff).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+  return `<form class="panel panel-pad bet-form" id="betForm" novalidate>
+    <h2>${g.id ? "Edit game" : "Add a game"}</h2>
+    <div class="bet-grid">
+      <div class="field"><label for="bgLeague">League</label><select id="bgLeague">${["NFL", "NCAAF"].map(x => `<option${g.league === x ? " selected" : ""}>${x}</option>`).join("")}</select></div>
+      <div class="field"><label for="bgKick">Kickoff</label><input id="bgKick" type="datetime-local" value="${local}"></div>
+      <div class="field"><label for="bgAway">Away team</label><input id="bgAway" type="text" maxlength="40" value="${v("away")}"></div>
+      <div class="field"><label for="bgHome">Home team</label><input id="bgHome" type="text" maxlength="40" value="${v("home")}"></div>
+      <div class="field"><label for="bgSide">Public side</label><select id="bgSide"><option value="away"${g.public_side === "away" ? " selected" : ""}>Away</option><option value="home"${g.public_side === "home" ? " selected" : ""}>Home</option></select></div>
+      <div class="field"><label for="bgBets">Public bets %</label><input id="bgBets" type="number" min="0" max="100" step="1" value="${v("public_bets_pct")}"></div>
+      <div class="field"><label for="bgMoney">Public money % <small class="muted">(optional)</small></label><input id="bgMoney" type="number" min="0" max="100" step="1" value="${v("public_money_pct")}"></div>
+      <div class="field"><label for="bgOpen">Opening spread (public side)</label><input id="bgOpen" type="number" step="0.5" value="${v("open_spread")}" placeholder="-5"></div>
+      <div class="field"><label for="bgCur">Current spread (public side)</label><input id="bgCur" type="number" step="0.5" value="${v("current_spread")}" placeholder="-3"></div>
+      <div class="field"><label for="bgSrc">Source <small class="muted">(optional)</small></label><input id="bgSrc" type="text" maxlength="120" value="${v("source")}" placeholder="Where the splits came from"></div>
+      <div class="field"><label for="bgAs">Final: away score</label><input id="bgAs" type="number" min="0" value="${v("away_score")}"></div>
+      <div class="field"><label for="bgHs">Final: home score</label><input id="bgHs" type="number" min="0" value="${v("home_score")}"></div>
+    </div>
+    <p class="auth-msg" id="betMsg" role="alert"></p>
+    <div class="row-actions"><button type="submit" class="btn primary">Save</button><button type="button" class="btn" data-action="betCancel">Cancel</button>
+      ${g.id ? `<button type="button" class="btn danger-ghost" data-action="betDelete" data-id="${g.id}">Delete</button>` : ""}</div>
+  </form>`;
+}
+async function onBetSubmit(e) {
+  if (e.target.id !== "betForm") return;
+  const num = id => { const x = $(id).value.trim(); return x === "" ? null : Number(x); };
+  const row = { league: $("#bgLeague").value, kickoff: $("#bgKick").value ? new Date($("#bgKick").value).toISOString() : null,
+    away: $("#bgAway").value.trim(), home: $("#bgHome").value.trim(), public_side: $("#bgSide").value,
+    public_bets_pct: num("#bgBets"), public_money_pct: num("#bgMoney"), open_spread: num("#bgOpen"), current_spread: num("#bgCur"),
+    source: $("#bgSrc").value.trim() || null, away_score: num("#bgAs"), home_score: num("#bgHs") };
+  const msg = $("#betMsg"), say = t => { msg.textContent = t; msg.className = "auth-msg bad"; };
+  if (!row.away || !row.home) return say("Add both teams.");
+  if (row.public_bets_pct == null || row.open_spread == null || row.current_spread == null) return say("Public bets %, opening and current spread are required.");
+  const id = bet.editing.id;
+  const { error } = id ? await sb.from("betting_games").update(row).eq("id", id) : await sb.from("betting_games").insert(row);
+  if (error) return say(friendlyError(error));
+  bet.editing = null; await loadBets(true); toast("Saved"); render();
+}
+Object.assign(ACTIONS, {
+  betNew: () => { bet.editing = { league: "NFL", public_side: "home" }; render(); window.scrollTo(0, 0); },
+  betEdit: el => { bet.editing = { ...(bet.games || []).find(g => g.id === el.dataset.id) }; render(); window.scrollTo(0, 0); },
+  betCancel: () => { bet.editing = null; render(); },
+  betDelete: async el => {
+    if (el.dataset.sure !== "1") { el.dataset.sure = "1"; el.textContent = "Tap again to delete"; return; }
+    const { error } = await sb.from("betting_games").delete().eq("id", el.dataset.id);
+    if (error) return toast(friendlyError(error), "bad");
+    bet.editing = null; await loadBets(true); toast("Deleted"); render();
   },
 });
 
