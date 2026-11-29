@@ -91,7 +91,7 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
   `betting_games` table can only be read by signed-in users). Login or sign-up from there returns to the page.
 - The model: fade any team with **more than 65% of the public bets** whose spread moved **in its favor** from the open
   (e.g. Bengals −5 → −3 with 68% of bets: take the opponent +3). Thresholds are `RLM` in `app.js`.
-- Shows the record (all-time baseline `RLM_HISTORY`: NFL 48-34, NCAAF 88-44, plus every play graded on the site),
+- Shows the record (all-time baseline `RLM_HISTORY`: NFL 384-272, NCAAF 704-352, plus every play graded on the site),
   the **last 10** as green W / red L (seeded with `RLM_LAST_BASE`, oldest → newest, then each graded play is added),
   this week's plays, a watch list and graded results.
 - The sign-up screen shows the live last 10 and all-time record (from `rlm_results()`, a database function that

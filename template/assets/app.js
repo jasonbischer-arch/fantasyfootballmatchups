@@ -2997,7 +2997,7 @@ Object.assign(ACTIONS, {
 // against it), books are taking sharp money on the other side, so we fade the public team at the current number.
 // Spreads are stored for the public side (Bengals -5 -> -3 is a move in their favor: the number went up).
 const RLM = { minPublic: 65, minMove: 0.5 };
-const RLM_HISTORY = { NFL: [48, 34], NCAAF: [88, 44] };   // all-time record before the site started tracking
+const RLM_HISTORY = { NFL: [384, 272], NCAAF: [704, 352] };   // all-time record before the site started tracking
 const RLM_LAST_BASE = "WWLLWWWLWWW";                       // results before the site started tracking, oldest -> newest
 const bet = { games: null, editing: null, error: "" };
 const spr = n => (n > 0 ? "+" : "") + (Number.isInteger(+n) ? (+n).toFixed(0) : (+n).toFixed(1)).replace(/^\+?0$/, "PK");
