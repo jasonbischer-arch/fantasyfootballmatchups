@@ -3075,7 +3075,7 @@ function disciplineBox() {
   return `<section class="panel panel-pad discipline">
     <h2>Gambling is about consistency</h2>
     <p>Pick a bankroll you're willing to lose. Choose a unit of <b>1%, 2% or 3%</b> of it, and bet that same amount on every play. That's how you beat the books long term.</p>
-    <p><b>No parlays.</b> Consistency, the same unit every time and this model are what make you successful.</p>
+    <p><b>No parlays.</b> Consistency, the same unit every time and this model are what give you the best chance of being successful.</p>
     <p class="muted">Example: a $500 bankroll at 2% is $10 a play, every play, win or lose.</p>
   </section>`;
 }
