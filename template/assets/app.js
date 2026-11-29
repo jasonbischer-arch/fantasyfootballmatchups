@@ -3017,7 +3017,7 @@ function rlmEval(g) {
   }
   const label = sd => (sd === "over" ? "Over" : sd === "under" ? "Under" : team(sd));
   const pick = `${label(side)} ${total ? (+line).toFixed(1).replace(/\.0$/, "") : spr(line)}`;
-  const pub = g.manual ? null : label(g.public_side);
+  const pub = g.public_side ? label(g.public_side) : null;
   let result = null;
   if (g.away_score != null && g.home_score != null) {
     const a = +g.away_score, h = +g.home_score;
@@ -3133,8 +3133,10 @@ function renderGambling() {
   const playRow = ({ g, e }) => `<tr>
       <td><span class="tag mid">${esc(g.league)}</span></td><td>${esc(kickTxt(g.kickoff))}</td>
       <td>${esc(g.away)} @ ${esc(g.home)}</td>
-      <td>${g.manual ? `<span class="muted">—</span>` : `<b>${esc(e.pub)}</b> ${Math.round(g.public_bets_pct)}% bets${g.public_money_pct != null ? ` <small class="muted">· ${Math.round(g.public_money_pct)}% money</small>` : ""}`}</td>
-      <td>${g.manual ? `<span class="muted">—</span>` : `${esc(e.pub)} ${lineTxt(g, g.open_spread)} → ${lineTxt(g, g.current_spread)}`}</td>
+      <td>${e.pub && (g.public_bets_pct != null || g.public_money_pct != null)
+        ? `<b>${esc(e.pub)}</b> ${[g.public_bets_pct != null ? `${Math.round(g.public_bets_pct)}% bets` : "", g.public_money_pct != null ? `${Math.round(g.public_money_pct)}% money` : ""].filter(Boolean).join(" · ")}`
+        : `<span class="muted">—</span>`}</td>
+      <td>${g.open_spread != null && g.current_spread != null ? `${esc(e.pub || "")} ${lineTxt(g, g.open_spread)} → ${lineTxt(g, g.current_spread)}` : `<span class="muted">—</span>`}</td>
       <td class="rlm-play">${e.signal ? `<b>${esc(e.pick)}</b>` : `<span class="muted">No move yet</span>`}</td>
       ${account.isAdmin ? `<td><button type="button" class="btn small" data-action="betEdit" data-id="${g.id}">Edit</button></td>` : ""}</tr>`;
   const resRow = ({ g, e }) => `<tr><td><span class="tag mid">${esc(g.league)}</span></td><td>${esc(kickTxt(g.kickoff))}</td><td>${esc(g.away)} ${g.away_score} @ ${esc(g.home)} ${g.home_score}</td>
@@ -3181,7 +3183,8 @@ function betForm() {
       <div class="field"><label for="bgPick">Pick</label><select id="bgPick">${[["away", "Away team"], ["home", "Home team"], ["over", "Over"], ["under", "Under"]].map(([k, l]) => `<option value="${k}"${g.pick_side === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="field"><label for="bgPickLine">Line <small class="muted">(spread for the pick, or the total)</small></label><input id="bgPickLine" type="number" step="0.5" value="${v("pick_line")}" placeholder="42.5"></div>
     </div>
-    <div class="bet-grid" data-mode="model"${g.manual ? " hidden" : ""}>
+    <p class="muted bet-note" data-mode="manual"${g.manual ? "" : " hidden"}>Public side and line move are optional for a direct play; they're shown in the table.</p>
+    <div class="bet-grid">
       <div class="field"><label for="bgSide">Public side</label><select id="bgSide">${[["away", "Away team"], ["home", "Home team"], ["over", "Over"], ["under", "Under"]].map(([k, l]) => `<option value="${k}"${g.public_side === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="field"><label for="bgBets">Public bets %</label><input id="bgBets" type="number" min="0" max="100" step="1" value="${v("public_bets_pct")}"></div>
       <div class="field"><label for="bgMoney">Public money % <small class="muted">(optional)</small></label><input id="bgMoney" type="number" min="0" max="100" step="1" value="${v("public_money_pct")}"></div>
@@ -3209,7 +3212,8 @@ async function onBetSubmit(e) {
     away: $("#bgAway").value.trim(), home: $("#bgHome").value.trim(), away_score: num("#bgAs"), home_score: num("#bgHs") };
   const manual = $("#bgMode").value === "manual", market = $("#bgMarket").value;
   Object.assign(row, { manual, market }, manual
-    ? { pick_side: $("#bgPick").value, pick_line: num("#bgPickLine"), public_side: null, public_bets_pct: null, public_money_pct: null, open_spread: null, current_spread: null }
+    ? { pick_side: $("#bgPick").value, pick_line: num("#bgPickLine"), public_side: $("#bgSide").value, public_bets_pct: num("#bgBets"),
+        public_money_pct: num("#bgMoney"), open_spread: num("#bgOpen"), current_spread: num("#bgCur"), source: $("#bgSrc").value.trim() || null }
     : { pick_side: null, pick_line: null, public_side: $("#bgSide").value, public_bets_pct: num("#bgBets"), public_money_pct: num("#bgMoney"),
         open_spread: num("#bgOpen"), current_spread: num("#bgCur"), source: $("#bgSrc").value.trim() || null });
   const msg = $("#betMsg"), say = t => { msg.textContent = t; msg.className = "auth-msg bad"; };
@@ -3218,6 +3222,8 @@ async function onBetSubmit(e) {
   if (manual) {
     if (row.pick_line == null) return say("Add the line for the pick.");
     if (ou(row.pick_side) !== (market === "total")) return say(market === "total" ? "For a total, pick Over or Under." : "For a spread, pick the away or home team.");
+    if (row.public_bets_pct == null && row.public_money_pct == null && row.open_spread == null) row.public_side = null;
+    else if (ou(row.public_side) !== (market === "total")) return say(market === "total" ? "For a total, the public side is Over or Under." : "For a spread, the public side is the away or home team.");
   } else {
     if (row.public_bets_pct == null || row.open_spread == null || row.current_spread == null) return say("Public bets %, opening and current line are required.");
     if (ou(row.public_side) !== (market === "total")) return say(market === "total" ? "For a total, the public side is Over or Under." : "For a spread, the public side is the away or home team.");

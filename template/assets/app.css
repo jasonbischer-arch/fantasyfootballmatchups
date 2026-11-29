@@ -820,3 +820,4 @@ table.h2h tbody th { font: 600 13px/1.2 var(--body); color: var(--muted); backgr
 @media (max-width: 560px) { .profit-grid { grid-template-columns: 1fr; } .profit-v { font-size: 28px; } }
 .profit-pre { font-size: 14px; color: var(--muted); }
 .profit-grid .profit-v { font-size: 38px; }
+.bet-note { margin: 0; font-size: 13px; }
