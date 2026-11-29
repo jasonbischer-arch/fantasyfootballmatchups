@@ -821,3 +821,24 @@ table.h2h tbody th { font: 600 13px/1.2 var(--body); color: var(--muted); backgr
 .profit-pre { font-size: 14px; color: var(--muted); }
 .profit-grid .profit-v { font-size: 38px; }
 .bet-note { margin: 0; font-size: 13px; }
+
+/* Recent results list */
+.rr-list { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.rr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); border-left: 4px solid transparent; }
+.rr:last-child { border-bottom: 0; }
+.rr.win { border-left-color: #2e9e63; }
+.rr.loss { border-left-color: #d64545; }
+.rr.push { border-left-color: var(--muted); }
+.rr-badge { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font: 800 15px/1 var(--display); color: #fff; }
+.rr.win .rr-badge { background: #2e9e63; }
+.rr.loss .rr-badge { background: #d64545; }
+.rr.push .rr-badge { background: var(--muted); }
+.rr-main { display: grid; gap: 2px; min-width: 0; }
+.rr-main b { font-size: 16px; }
+.rr-main small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-meta { display: grid; gap: 4px; justify-items: end; font-size: 12px; color: var(--muted); }
+.rr-edit { font-size: 13px; color: var(--muted); }
+.locked { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: center; }
+.locked .lock { font-size: 26px; }
+.locked p { margin: 2px 0 0; color: var(--muted); }
+.locked .row-actions { grid-column: 1 / -1; }

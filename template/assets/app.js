@@ -3082,9 +3082,30 @@ function disciplineBox() {
 const legalNote = () => `<p class="muted rlm-legal">For entertainment and information only. Past results don't guarantee future results. Must be 21+ and in a state where sports betting is legal. If you or someone you know has a gambling problem, call 1-800-GAMBLER.</p>`;
 async function loadPublicResults() {
   if (bet.results) return bet.results;
-  bet.results = [];
-  if (sb) { try { const { data, error } = await within(sb.rpc("rlm_results"), 8000); if (!error && data) bet.results = data; } catch (e) { /* baseline only */ } }
+  bet.results = []; bet.recent = [];
+  if (sb) {
+    try {
+      const [r, rc] = await within(Promise.all([sb.rpc("rlm_results"), sb.rpc("rlm_recent")]), 8000);
+      if (!r.error && r.data) bet.results = r.data;
+      if (!rc.error && rc.data) bet.recent = rc.data;
+    } catch (e) { /* baseline only */ }
+  }
   return bet.results;
+}
+// Recent results: the last 10 graded plays, newest first (only plays tracked on the site).
+function recentList(games, admin) {
+  const day = d => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
+  const items = games.slice(0, 10).map(g => {
+    const e = rlmEval(g), cls = e.result === "W" ? "win" : e.result === "L" ? "loss" : "push";
+    return `<li class="rr ${cls}">
+      <span class="rr-badge" aria-label="${e.result === "W" ? "Win" : e.result === "L" ? "Loss" : "Push"}">${e.result}</span>
+      <div class="rr-main"><b>${esc(e.pick)}</b><small>${esc(g.away)} ${g.away_score} @ ${esc(g.home)} ${g.home_score}</small></div>
+      <div class="rr-meta"><span class="tag mid">${esc(g.league)}</span><small>${esc(day(g.kickoff || g.created_at))}</small></div>
+      ${admin ? `<button type="button" class="link-btn rr-edit" data-action="betEdit" data-id="${g.id}">Edit</button>` : ""}</li>`;
+  });
+  return `<section class="section recent"><div class="section-head"><h2>Recent results</h2><span class="muted">Last ${Math.min(10, games.length) || 10} plays, newest first</span></div>
+    ${items.length ? `<ul class="panel rr-list">${items.join("")}</ul>`
+      : `<p class="panel panel-pad empty">Graded plays show up here as games finish, newest first.</p>`}</section>`;
 }
 
 function renderGambling() {
@@ -3101,9 +3122,14 @@ function renderGambling() {
           <div><span class="k">All-time (W-L-P)</span><span class="v">${wlp(w, l, pu)}</span><span class="s">${pctTxt(w, l)} · NFL ${wlp(...S.rec.NFL)} · College ${wlp(...S.rec.NCAAF)}</span></div>
         </div>
         ${profitBox(w, l, pu, S.l10w, S.l10l)}
-        <p>Create a free account to see today's plays.</p>
-        <div class="row-actions"><a class="btn primary" href="#signup">Create a free account</a><a class="btn" href="#login">Log in</a></div>
       </div>
+      ${recentList(bet.recent || [], false)}
+      <section class="section"><div class="section-head"><h2>Today's plays</h2></div>
+        <div class="panel panel-pad locked">
+          <span class="lock" aria-hidden="true">🔒</span>
+          <div><b>Today's plays are for members</b><p>Create a free account or log in to see today's plays.</p></div>
+          <div class="row-actions"><a class="btn primary" href="#signup">Create a free account</a><a class="btn" href="#login">Log in</a></div>
+        </div></section>
       ${disciplineBox()}
       ${legalNote()}`;
     cleanLinks($("#page"));
@@ -3122,7 +3148,8 @@ function renderGambling() {
   const open = rows.filter(r => r.e.result == null && (!r.g.kickoff || etDay(r.g.kickoff) === today));
   const plays = open.filter(r => r.e.signal), watch = open.filter(r => !r.e.signal && +r.g.public_bets_pct > RLM.minPublic);
   const needsScore = account.isAdmin ? rows.filter(r => r.e.result == null && r.e.signal && r.g.kickoff && etDay(r.g.kickoff) < today) : [];
-  const graded = rows.filter(r => r.e.signal && r.e.result).slice(0, 40);
+  const graded = rows.filter(r => r.e.signal && r.e.result)
+    .sort((a, b) => new Date(b.g.kickoff || b.g.created_at) - new Date(a.g.kickoff || a.g.created_at)).map(r => r.g);
   // Last 10: results from before the site, then every play graded here (oldest -> newest).
   const tracked10 = rows.filter(r => r.e.signal && r.e.result && r.e.result !== "P")
     .sort((a, b) => new Date(a.g.kickoff || a.g.created_at) - new Date(b.g.kickoff || b.g.created_at)).map(r => r.e.result).join("");
@@ -3139,9 +3166,6 @@ function renderGambling() {
       <td>${g.open_spread != null && g.current_spread != null ? `${esc(e.pub || "")} ${lineTxt(g, g.open_spread)} → ${lineTxt(g, g.current_spread)}` : `<span class="muted">—</span>`}</td>
       <td class="rlm-play">${e.signal ? `<b>${esc(e.pick)}</b>` : `<span class="muted">No move yet</span>`}</td>
       ${account.isAdmin ? `<td><button type="button" class="btn small" data-action="betEdit" data-id="${g.id}">Edit</button></td>` : ""}</tr>`;
-  const resRow = ({ g, e }) => `<tr><td><span class="tag mid">${esc(g.league)}</span></td><td>${esc(kickTxt(g.kickoff))}</td><td>${esc(g.away)} ${g.away_score} @ ${esc(g.home)} ${g.home_score}</td>
-      <td>${esc(e.pick)}</td><td><span class="tag ${e.result === "W" ? "good" : e.result === "L" ? "bad" : "mid"}">${e.result === "W" ? "Win" : e.result === "L" ? "Loss" : "Push"}</span></td>
-      ${account.isAdmin ? `<td><button type="button" class="btn small" data-action="betEdit" data-id="${g.id}">Edit</button></td>` : ""}</tr>`;
   const head = cols => `<thead><tr>${cols.map(c => `<th scope="col">${c}</th>`).join("")}${account.isAdmin ? `<th scope="col"></th>` : ""}</tr></thead>`;
   $("#page").innerHTML = `
     <div class="pro-head">${pageHead("Gambling", "Reverse line movement", "A betting model based on reverse line movement.")}
@@ -3152,6 +3176,7 @@ function renderGambling() {
       <div class="tile panel"><span class="k">Last 10</span><span class="v">${l10w}-${l10l}</span>${last10Html(last10)}</div>
     </section>
     ${profitBox(nw + cw, nl + cl, np + cp, l10w, l10l)}
+    ${recentList(graded, account.isAdmin)}
     ${bet.error ? `<p class="auth-msg bad">${esc(bet.error)}</p>` : ""}
     <section class="section"><div class="section-head"><h2>Today's plays</h2><span class="muted">${plays.length} play${plays.length === 1 ? "" : "s"}</span></div>
       ${plays.length ? `<div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${plays.map(playRow).join("")}</tbody></table></div>`
@@ -3160,8 +3185,6 @@ function renderGambling() {
       <div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${watch.map(playRow).join("")}</tbody></table></div></section>` : ""}
     ${needsScore.length ? `<section class="section"><div class="section-head"><h2>Needs a final score</h2><span class="muted">Only you see this. Tap Edit and enter the score to grade it.</span></div>
       <div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${needsScore.map(playRow).join("")}</tbody></table></div></section>` : ""}
-    ${graded.length ? `<section class="section"><div class="section-head"><h2>Results</h2><span class="muted">Graded at the line when the play was made</span></div>
-      <div class="table-box"><table class="rlm-table">${head(["League", "Date", "Final", "Play", "Result"])}<tbody>${graded.map(resRow).join("")}</tbody></table></div></section>` : ""}
     ${disciplineBox()}
     ${legalNote()}`;
   cleanLinks($("#page"));
@@ -3231,7 +3254,7 @@ async function onBetSubmit(e) {
   const id = bet.editing.id;
   const { error } = id ? await sb.from("betting_games").update(row).eq("id", id) : await sb.from("betting_games").insert(row);
   if (error) return say(friendlyError(error));
-  bet.editing = null; bet.results = null; await loadBets(true); toast("Saved"); render();
+  bet.editing = null; bet.results = null; bet.recent = null; await loadBets(true); toast("Saved"); render();
 }
 Object.assign(ACTIONS, {
   betNew: () => { bet.editing = { league: "NFL", public_side: "home", market: "spread" }; render(); window.scrollTo(0, 0); },
@@ -3241,7 +3264,7 @@ Object.assign(ACTIONS, {
     if (el.dataset.sure !== "1") { el.dataset.sure = "1"; el.textContent = "Tap again to delete"; return; }
     const { error } = await sb.from("betting_games").delete().eq("id", el.dataset.id);
     if (error) return toast(friendlyError(error), "bad");
-    bet.editing = null; bet.results = null; await loadBets(true); toast("Deleted"); render();
+    bet.editing = null; bet.results = null; bet.recent = null; await loadBets(true); toast("Deleted"); render();
   },
 });
 

@@ -97,6 +97,8 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
 - The sign-up screen shows the live last 10 and all-time record (from `rlm_results()`, a database function that
   returns only graded results, with the same 65% / 0.5-point rule as `RLM`) plus the bankroll-discipline note, which also
   appears at the bottom of the members' page.
+- **Recent results:** the last 10 graded plays (bet, final score, W/L/P), newest first, visible to everyone through
+  `rlm_recent()` (finished games only). Signed-out visitors see a members-only prompt where today's plays would be.
 - A profit box shows roughly what flat $100 bets would be up all-time and over the last 10 (figured at -110, pushes $0; `UNIT`, `ODDS` in `app.js`), from the live record.
 - Admins add and edit games on the page ("Add a game"): either a **model** entry (public side, bets %, opening and
   current line) or a **direct play** (pick and line), for a **spread** or a **total** (over/under). For totals the
