@@ -97,7 +97,9 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
 - The sign-up screen shows the live last 10 and all-time record (from `rlm_results()`, a database function that
   returns only graded results, with the same 65% / 0.5-point rule as `RLM`) plus the bankroll-discipline note, which also
   appears at the bottom of the members' page.
-- Admins add and edit games on the page ("Add a game"). Plays are graded automatically against the current spread once
+- Admins add and edit games on the page ("Add a game"): either a **model** entry (public side, bets %, opening and
+  current line) or a **direct play** (pick and line), for a **spread** or a **total** (over/under). For totals the
+  model fades an Over that's at 65%+ when the total drops (or an Under when it rises). Kickoffs show in Eastern time. Plays are graded automatically against the current spread once
   a final score is entered; pushes don't count toward the record or the last 10.
 - Public betting percentages aren't pulled automatically: Action Network and SportsBettingDime don't offer them for
   reuse, so that needs a licensed data source or manual entry.

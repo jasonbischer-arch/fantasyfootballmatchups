@@ -3002,18 +3002,29 @@ const RLM_LAST_BASE = "WWLLWWWLWWW";                       // results before the
 const bet = { games: null, editing: null, error: "" };
 const spr = n => (n > 0 ? "+" : "") + (Number.isInteger(+n) ? (+n).toFixed(0) : (+n).toFixed(1)).replace(/^\+?0$/, "PK");
 const pctTxt = (w, l) => (w + l ? `${Math.round(w / (w + l) * 1000) / 10}%` : "—");
+// A row is either a model game (public side + opening/current line: a spread, or a total for over/under) or a play
+// entered directly (manual: pick side + line). Same rules as rlm_results() in the database.
 function rlmEval(g) {
-  const move = +g.current_spread - +g.open_spread;
-  const signal = +g.public_bets_pct > RLM.minPublic && move >= RLM.minMove;
-  const pub = g.public_side === "home" ? g.home : g.away, fade = g.public_side === "home" ? g.away : g.home;
-  const fadeLine = -(+g.current_spread);
+  const team = side => (side === "home" ? g.home : g.away);
+  const other = side => ({ home: "away", away: "home", over: "under", under: "over" })[side];
+  const total = g.market === "total";
+  let signal, side, line, move = null;
+  if (g.manual) { signal = true; side = g.pick_side; line = +g.pick_line; }
+  else {
+    move = total && g.public_side === "over" ? +g.open_spread - +g.current_spread : +g.current_spread - +g.open_spread;
+    signal = +g.public_bets_pct > RLM.minPublic && move >= RLM.minMove;
+    side = other(g.public_side); line = total ? +g.current_spread : -(+g.current_spread);
+  }
+  const label = sd => (sd === "over" ? "Over" : sd === "under" ? "Under" : team(sd));
+  const pick = `${label(side)} ${total ? (+line).toFixed(1).replace(/\.0$/, "") : spr(line)}`;
+  const pub = g.manual ? null : label(g.public_side);
   let result = null;
   if (g.away_score != null && g.home_score != null) {
-    const pubScore = g.public_side === "home" ? g.home_score : g.away_score, oppScore = g.public_side === "home" ? g.away_score : g.home_score;
-    const cover = pubScore - oppScore + +g.current_spread;        // > 0: public side covered
-    result = cover < 0 ? "W" : cover > 0 ? "L" : "P";
+    const a = +g.away_score, h = +g.home_score;
+    const margin = side === "over" ? a + h - line : side === "under" ? line - (a + h) : side === "home" ? h - a + line : a - h + line;
+    result = margin > 0 ? "W" : margin < 0 ? "L" : "P";
   }
-  return { move, signal, pub, fade, fadeLine, result };
+  return { move, signal, pub, pick, result, total };
 }
 async function loadBets(force) {
   if (bet.games && !force) return bet.games;
@@ -3031,7 +3042,7 @@ function rlmRecord(games, league) {
   games.forEach(g => { if (league && g.league !== league) return; const e = rlmEval(g); if (!e.signal || !e.result) return; if (e.result === "W") w++; else if (e.result === "L") l++; else p++; });
   return { w, l, p };
 }
-function kickTxt(iso) { return iso ? new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "TBD"; }
+function kickTxt(iso) { return iso ? new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET" : "TBD"; }
 
 function last10Html(last10) {
   return `<span class="last10" aria-label="Last 10 results, oldest to newest">${last10.map(x => `<i class="${x === "W" ? "w" : "l"}" title="${x === "W" ? "Win" : "Loss"}">${x}</i>`).join("")}</span>`;
@@ -3097,15 +3108,16 @@ function renderGambling() {
   const last10 = (RLM_LAST_BASE + tracked10).slice(-10).split("");
   const l10w = last10.filter(x => x === "W").length, l10l = last10.length - l10w;
   const card = (label, w, l, sub) => `<div class="tile panel"><span class="k">${label}</span><span class="v">${w}-${l}</span><span class="s">${pctTxt(w, l)}${sub ? ` · ${sub}` : ""}</span></div>`;
+  const lineTxt = (g, n) => (g.market === "total" ? (+n).toFixed(1).replace(/\.0$/, "") : spr(n));
   const playRow = ({ g, e }) => `<tr>
       <td><span class="tag mid">${esc(g.league)}</span></td><td>${esc(kickTxt(g.kickoff))}</td>
       <td>${esc(g.away)} @ ${esc(g.home)}</td>
-      <td><b>${esc(e.pub)}</b> ${Math.round(g.public_bets_pct)}% bets${g.public_money_pct != null ? ` <small class="muted">· ${Math.round(g.public_money_pct)}% money</small>` : ""}</td>
-      <td>${esc(e.pub)} ${spr(g.open_spread)} → ${spr(g.current_spread)}</td>
-      <td class="rlm-play">${e.signal ? `<b>${esc(e.fade)} ${spr(e.fadeLine)}</b>` : `<span class="muted">No move yet</span>`}</td>
+      <td>${g.manual ? `<span class="muted">—</span>` : `<b>${esc(e.pub)}</b> ${Math.round(g.public_bets_pct)}% bets${g.public_money_pct != null ? ` <small class="muted">· ${Math.round(g.public_money_pct)}% money</small>` : ""}`}</td>
+      <td>${g.manual ? `<span class="muted">—</span>` : `${esc(e.pub)} ${lineTxt(g, g.open_spread)} → ${lineTxt(g, g.current_spread)}`}</td>
+      <td class="rlm-play">${e.signal ? `<b>${esc(e.pick)}</b>` : `<span class="muted">No move yet</span>`}</td>
       ${account.isAdmin ? `<td><button type="button" class="btn small" data-action="betEdit" data-id="${g.id}">Edit</button></td>` : ""}</tr>`;
   const resRow = ({ g, e }) => `<tr><td><span class="tag mid">${esc(g.league)}</span></td><td>${esc(kickTxt(g.kickoff))}</td><td>${esc(g.away)} ${g.away_score} @ ${esc(g.home)} ${g.home_score}</td>
-      <td>${esc(e.fade)} ${spr(e.fadeLine)}</td><td><span class="tag ${e.result === "W" ? "good" : e.result === "L" ? "bad" : "mid"}">${e.result === "W" ? "Win" : e.result === "L" ? "Loss" : "Push"}</span></td>
+      <td>${esc(e.pick)}</td><td><span class="tag ${e.result === "W" ? "good" : e.result === "L" ? "bad" : "mid"}">${e.result === "W" ? "Win" : e.result === "L" ? "Loss" : "Push"}</span></td>
       ${account.isAdmin ? `<td><button type="button" class="btn small" data-action="betEdit" data-id="${g.id}">Edit</button></td>` : ""}</tr>`;
   const head = cols => `<thead><tr>${cols.map(c => `<th scope="col">${c}</th>`).join("")}${account.isAdmin ? `<th scope="col"></th>` : ""}</tr></thead>`;
   $("#page").innerHTML = `
@@ -3138,12 +3150,22 @@ function betForm() {
       <div class="field"><label for="bgKick">Kickoff</label><input id="bgKick" type="datetime-local" value="${local}"></div>
       <div class="field"><label for="bgAway">Away team</label><input id="bgAway" type="text" maxlength="40" value="${v("away")}"></div>
       <div class="field"><label for="bgHome">Home team</label><input id="bgHome" type="text" maxlength="40" value="${v("home")}"></div>
-      <div class="field"><label for="bgSide">Public side</label><select id="bgSide"><option value="away"${g.public_side === "away" ? " selected" : ""}>Away</option><option value="home"${g.public_side === "home" ? " selected" : ""}>Home</option></select></div>
+      <div class="field"><label for="bgMode">Entry</label><select id="bgMode"><option value="model"${g.manual ? "" : " selected"}>Model: public % and line move</option><option value="manual"${g.manual ? " selected" : ""}>Direct play</option></select></div>
+      <div class="field"><label for="bgMarket">Bet</label><select id="bgMarket"><option value="spread"${g.market !== "total" ? " selected" : ""}>Spread</option><option value="total"${g.market === "total" ? " selected" : ""}>Total (over/under)</option></select></div>
+    </div>
+    <div class="bet-grid" data-mode="manual"${g.manual ? "" : " hidden"}>
+      <div class="field"><label for="bgPick">Pick</label><select id="bgPick">${[["away", "Away team"], ["home", "Home team"], ["over", "Over"], ["under", "Under"]].map(([k, l]) => `<option value="${k}"${g.pick_side === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div class="field"><label for="bgPickLine">Line <small class="muted">(spread for the pick, or the total)</small></label><input id="bgPickLine" type="number" step="0.5" value="${v("pick_line")}" placeholder="42.5"></div>
+    </div>
+    <div class="bet-grid" data-mode="model"${g.manual ? " hidden" : ""}>
+      <div class="field"><label for="bgSide">Public side</label><select id="bgSide">${[["away", "Away team"], ["home", "Home team"], ["over", "Over"], ["under", "Under"]].map(([k, l]) => `<option value="${k}"${g.public_side === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="field"><label for="bgBets">Public bets %</label><input id="bgBets" type="number" min="0" max="100" step="1" value="${v("public_bets_pct")}"></div>
       <div class="field"><label for="bgMoney">Public money % <small class="muted">(optional)</small></label><input id="bgMoney" type="number" min="0" max="100" step="1" value="${v("public_money_pct")}"></div>
-      <div class="field"><label for="bgOpen">Opening spread (public side)</label><input id="bgOpen" type="number" step="0.5" value="${v("open_spread")}" placeholder="-5"></div>
-      <div class="field"><label for="bgCur">Current spread (public side)</label><input id="bgCur" type="number" step="0.5" value="${v("current_spread")}" placeholder="-3"></div>
+      <div class="field"><label for="bgOpen">Opening line <small class="muted">(public side's spread, or the total)</small></label><input id="bgOpen" type="number" step="0.5" value="${v("open_spread")}" placeholder="-5"></div>
+      <div class="field"><label for="bgCur">Current line</label><input id="bgCur" type="number" step="0.5" value="${v("current_spread")}" placeholder="-3"></div>
       <div class="field"><label for="bgSrc">Source <small class="muted">(optional)</small></label><input id="bgSrc" type="text" maxlength="120" value="${v("source")}" placeholder="Where the splits came from"></div>
+    </div>
+    <div class="bet-grid">
       <div class="field"><label for="bgAs">Final: away score</label><input id="bgAs" type="number" min="0" value="${v("away_score")}"></div>
       <div class="field"><label for="bgHs">Final: home score</label><input id="bgHs" type="number" min="0" value="${v("home_score")}"></div>
     </div>
@@ -3152,23 +3174,37 @@ function betForm() {
       ${g.id ? `<button type="button" class="btn danger-ghost" data-action="betDelete" data-id="${g.id}">Delete</button>` : ""}</div>
   </form>`;
 }
+document.addEventListener("change", e => {
+  if (e.target.id !== "bgMode") return;
+  document.querySelectorAll("#betForm [data-mode]").forEach(el => { el.hidden = el.dataset.mode !== e.target.value; });
+});
 async function onBetSubmit(e) {
   if (e.target.id !== "betForm") return;
   const num = id => { const x = $(id).value.trim(); return x === "" ? null : Number(x); };
   const row = { league: $("#bgLeague").value, kickoff: $("#bgKick").value ? new Date($("#bgKick").value).toISOString() : null,
-    away: $("#bgAway").value.trim(), home: $("#bgHome").value.trim(), public_side: $("#bgSide").value,
-    public_bets_pct: num("#bgBets"), public_money_pct: num("#bgMoney"), open_spread: num("#bgOpen"), current_spread: num("#bgCur"),
-    source: $("#bgSrc").value.trim() || null, away_score: num("#bgAs"), home_score: num("#bgHs") };
+    away: $("#bgAway").value.trim(), home: $("#bgHome").value.trim(), away_score: num("#bgAs"), home_score: num("#bgHs") };
+  const manual = $("#bgMode").value === "manual", market = $("#bgMarket").value;
+  Object.assign(row, { manual, market }, manual
+    ? { pick_side: $("#bgPick").value, pick_line: num("#bgPickLine"), public_side: null, public_bets_pct: null, public_money_pct: null, open_spread: null, current_spread: null }
+    : { pick_side: null, pick_line: null, public_side: $("#bgSide").value, public_bets_pct: num("#bgBets"), public_money_pct: num("#bgMoney"),
+        open_spread: num("#bgOpen"), current_spread: num("#bgCur"), source: $("#bgSrc").value.trim() || null });
   const msg = $("#betMsg"), say = t => { msg.textContent = t; msg.className = "auth-msg bad"; };
   if (!row.away || !row.home) return say("Add both teams.");
-  if (row.public_bets_pct == null || row.open_spread == null || row.current_spread == null) return say("Public bets %, opening and current spread are required.");
+  const ou = s => s === "over" || s === "under";
+  if (manual) {
+    if (row.pick_line == null) return say("Add the line for the pick.");
+    if (ou(row.pick_side) !== (market === "total")) return say(market === "total" ? "For a total, pick Over or Under." : "For a spread, pick the away or home team.");
+  } else {
+    if (row.public_bets_pct == null || row.open_spread == null || row.current_spread == null) return say("Public bets %, opening and current line are required.");
+    if (ou(row.public_side) !== (market === "total")) return say(market === "total" ? "For a total, the public side is Over or Under." : "For a spread, the public side is the away or home team.");
+  }
   const id = bet.editing.id;
   const { error } = id ? await sb.from("betting_games").update(row).eq("id", id) : await sb.from("betting_games").insert(row);
   if (error) return say(friendlyError(error));
   bet.editing = null; bet.results = null; await loadBets(true); toast("Saved"); render();
 }
 Object.assign(ACTIONS, {
-  betNew: () => { bet.editing = { league: "NFL", public_side: "home" }; render(); window.scrollTo(0, 0); },
+  betNew: () => { bet.editing = { league: "NFL", public_side: "home", market: "spread" }; render(); window.scrollTo(0, 0); },
   betEdit: el => { bet.editing = { ...(bet.games || []).find(g => g.id === el.dataset.id) }; render(); window.scrollTo(0, 0); },
   betCancel: () => { bet.editing = null; render(); },
   betDelete: async el => {
