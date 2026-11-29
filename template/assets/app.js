@@ -3084,7 +3084,7 @@ function renderGambling() {
           <div><span class="k">Last 10</span><span class="v">${S.l10w}-${S.l10l}</span>${last10Html(S.last10)}</div>
           <div><span class="k">All-time</span><span class="v">${w}-${l}</span><span class="s">${pctTxt(w, l)} · NFL ${S.rec.NFL[0]}-${S.rec.NFL[1]} · College ${S.rec.NCAAF[0]}-${S.rec.NCAAF[1]}</span></div>
         </div>
-        <p>Create a free account to see this week's plays.</p>
+        <p>Create a free account to see today's plays.</p>
         <div class="row-actions"><a class="btn primary" href="#signup">Create a free account</a><a class="btn" href="#login">Log in</a></div>
       </div>
       ${disciplineBox()}
@@ -3099,8 +3099,12 @@ function renderGambling() {
   const [nw, nl] = all("NFL"), [cw, cl] = all("NCAAF");
   const now = Date.now();
   const rows = games.map(g => ({ g, e: rlmEval(g) }));
-  const open = rows.filter(r => r.e.result == null && (!r.g.kickoff || new Date(r.g.kickoff).getTime() > now - 4 * 3600e3));
+  // Today's plays: games kicking off today (Eastern time). The model runs about an hour before each game.
+  const etDay = d => new Date(d).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const today = etDay(now);
+  const open = rows.filter(r => r.e.result == null && (!r.g.kickoff || etDay(r.g.kickoff) === today));
   const plays = open.filter(r => r.e.signal), watch = open.filter(r => !r.e.signal && +r.g.public_bets_pct > RLM.minPublic);
+  const needsScore = account.isAdmin ? rows.filter(r => r.e.result == null && r.e.signal && r.g.kickoff && etDay(r.g.kickoff) < today) : [];
   const graded = rows.filter(r => r.e.signal && r.e.result).slice(0, 40);
   // Last 10: results from before the site, then every play graded here (oldest -> newest).
   const tracked10 = rows.filter(r => r.e.signal && r.e.result && r.e.result !== "P")
@@ -3129,11 +3133,13 @@ function renderGambling() {
       <div class="tile panel"><span class="k">Last 10</span><span class="v">${l10w}-${l10l}</span>${last10Html(last10)}</div>
     </section>
     ${bet.error ? `<p class="auth-msg bad">${esc(bet.error)}</p>` : ""}
-    <section class="section"><div class="section-head"><h2>This week's plays</h2><span class="muted">${plays.length} play${plays.length === 1 ? "" : "s"}</span></div>
+    <section class="section"><div class="section-head"><h2>Today's plays</h2><span class="muted">${plays.length} play${plays.length === 1 ? "" : "s"}</span></div>
       ${plays.length ? `<div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${plays.map(playRow).join("")}</tbody></table></div>`
-        : `<p class="panel panel-pad empty">No plays yet this week. Check back closer to kickoff.</p>`}</section>
+        : `<p class="panel panel-pad empty">No plays yet today. We run the model about an hour before kickoff, so check back closer to game time.</p>`}</section>
     ${watch.length ? `<section class="section"><div class="section-head"><h2>Watching</h2><span class="muted">Heavy public side, no move yet</span></div>
       <div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${watch.map(playRow).join("")}</tbody></table></div></section>` : ""}
+    ${needsScore.length ? `<section class="section"><div class="section-head"><h2>Needs a final score</h2><span class="muted">Only you see this. Tap Edit and enter the score to grade it.</span></div>
+      <div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${needsScore.map(playRow).join("")}</tbody></table></div></section>` : ""}
     ${graded.length ? `<section class="section"><div class="section-head"><h2>Results</h2><span class="muted">Graded at the line when the play was made</span></div>
       <div class="table-box"><table class="rlm-table">${head(["League", "Date", "Final", "Play", "Result"])}<tbody>${graded.map(resRow).join("")}</tbody></table></div></section>` : ""}
     ${disciplineBox()}
