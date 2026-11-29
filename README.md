@@ -94,6 +94,9 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
 - Shows the record (all-time baseline `RLM_HISTORY`: NFL 48-34, NCAAF 88-44, plus every play graded on the site),
   the **last 10** as green W / red L (seeded with `RLM_LAST_BASE`, oldest → newest, then each graded play is added),
   this week's plays, a watch list and graded results.
+- The sign-up screen shows the live last 10 and all-time record (from `rlm_results()`, a database function that
+  returns only graded results, with the same 65% / 0.5-point rule as `RLM`) plus the bankroll-discipline note, which also
+  appears at the bottom of the members' page.
 - Admins add and edit games on the page ("Add a game"). Plays are graded automatically against the current spread once
   a final score is entered; pushes don't count toward the record or the last 10.
 - Public betting percentages aren't pulled automatically: Action Network and SportsBettingDime don't offer them for

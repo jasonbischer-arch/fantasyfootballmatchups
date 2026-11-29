@@ -3033,17 +3033,51 @@ function rlmRecord(games, league) {
 }
 function kickTxt(iso) { return iso ? new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "TBD"; }
 
+function last10Html(last10) {
+  return `<span class="last10" aria-label="Last 10 results, oldest to newest">${last10.map(x => `<i class="${x === "W" ? "w" : "l"}" title="${x === "W" ? "Win" : "Loss"}">${x}</i>`).join("")}</span>`;
+}
+// Record from graded results: [{league, kickoff, result}] oldest -> newest.
+function rlmSummary(results) {
+  const rec = { NFL: [...RLM_HISTORY.NFL], NCAAF: [...RLM_HISTORY.NCAAF] };
+  let seq = RLM_LAST_BASE;
+  results.forEach(r => { if (r.result === "P" || !rec[r.league]) return; rec[r.league][r.result === "W" ? 0 : 1]++; seq += r.result; });
+  const last10 = seq.slice(-10).split("");
+  return { rec, last10, l10w: last10.filter(x => x === "W").length, l10l: last10.filter(x => x === "L").length };
+}
+function disciplineBox() {
+  return `<section class="panel panel-pad discipline">
+    <h2>Gambling is about consistency</h2>
+    <p>Pick a bankroll you're willing to lose. Choose a unit of <b>1%, 2% or 3%</b> of it, and bet that same amount on every play. That's how you beat the books long term.</p>
+    <p><b>No parlays.</b> Consistency, the same unit every time and this model are what make you successful.</p>
+    <p class="muted">Example: a $500 bankroll at 2% is $10 a play, every play, win or lose.</p>
+  </section>`;
+}
+const legalNote = () => `<p class="muted rlm-legal">For entertainment and information only. Past results don't guarantee future results. Must be 21+ and in a state where sports betting is legal. If you or someone you know has a gambling problem, call 1-800-GAMBLER.</p>`;
+async function loadPublicResults() {
+  if (bet.results) return bet.results;
+  bet.results = [];
+  if (sb) { try { const { data, error } = await within(sb.rpc("rlm_results"), 8000); if (!error && data) bet.results = data; } catch (e) { /* baseline only */ } }
+  return bet.results;
+}
+
 function renderGambling() {
   if (sb && !account.ready) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; return; }
   if (!signedIn()) {
     store.set("tsm-return", "gambling");
+    if (!bet.results) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; loadPublicResults().then(() => { if (state.page === "gambling") render(); }); return; }
+    const S = rlmSummary(bet.results), w = S.rec.NFL[0] + S.rec.NCAAF[0], l = S.rec.NFL[1] + S.rec.NCAAF[1];
     $("#page").innerHTML = `${pageHead("Gambling", "Reverse line movement", "A betting model based on reverse line movement.")}
       <div class="panel panel-pad gate">
-        <h2>Free for members</h2>
-        <p>Create a free account to see this week's plays, our last 10 results and the full record.</p>
+        <h2>A proven model that wins over 60% of the time</h2>
+        <div class="gate-stats">
+          <div><span class="k">Last 10</span><span class="v">${S.l10w}-${S.l10l}</span>${last10Html(S.last10)}</div>
+          <div><span class="k">All-time</span><span class="v">${w}-${l}</span><span class="s">${pctTxt(w, l)} · NFL ${S.rec.NFL[0]}-${S.rec.NFL[1]} · College ${S.rec.NCAAF[0]}-${S.rec.NCAAF[1]}</span></div>
+        </div>
+        <p>Create a free account to see this week's plays.</p>
         <div class="row-actions"><a class="btn primary" href="#signup">Create a free account</a><a class="btn" href="#login">Log in</a></div>
       </div>
-      <p class="muted rlm-legal">For entertainment and information only. Must be 21+ and in a state where sports betting is legal. If you or someone you know has a gambling problem, call 1-800-GAMBLER.</p>`;
+      ${disciplineBox()}
+      ${legalNote()}`;
     cleanLinks($("#page"));
     return;
   }
@@ -3080,8 +3114,7 @@ function renderGambling() {
     ${bet.editing ? betForm() : ""}
     <section class="rlm-tiles">
       ${card("All-time record", nw + cw, nl + cl, "NFL + college")}${card("NFL", nw, nl)}${card("College football", cw, cl)}
-      <div class="tile panel"><span class="k">Last 10</span><span class="v">${l10w}-${l10l}</span>
-        <span class="last10" aria-label="Last 10 results, oldest to newest">${last10.map(x => `<i class="${x === "W" ? "w" : "l"}" title="${x === "W" ? "Win" : "Loss"}">${x}</i>`).join("")}</span></div>
+      <div class="tile panel"><span class="k">Last 10</span><span class="v">${l10w}-${l10l}</span>${last10Html(last10)}</div>
     </section>
     ${bet.error ? `<p class="auth-msg bad">${esc(bet.error)}</p>` : ""}
     <section class="section"><div class="section-head"><h2>This week's plays</h2><span class="muted">${plays.length} play${plays.length === 1 ? "" : "s"}</span></div>
@@ -3091,7 +3124,8 @@ function renderGambling() {
       <div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${watch.map(playRow).join("")}</tbody></table></div></section>` : ""}
     ${graded.length ? `<section class="section"><div class="section-head"><h2>Results</h2><span class="muted">Graded at the line when the play was made</span></div>
       <div class="table-box"><table class="rlm-table">${head(["League", "Date", "Final", "Play", "Result"])}<tbody>${graded.map(resRow).join("")}</tbody></table></div></section>` : ""}
-    <p class="muted rlm-legal">For entertainment and information only. Past results don't guarantee future results. Must be 21+ and in a state where sports betting is legal. If you or someone you know has a gambling problem, call 1-800-GAMBLER.</p>`;
+    ${disciplineBox()}
+    ${legalNote()}`;
   cleanLinks($("#page"));
 }
 function betForm() {
@@ -3131,7 +3165,7 @@ async function onBetSubmit(e) {
   const id = bet.editing.id;
   const { error } = id ? await sb.from("betting_games").update(row).eq("id", id) : await sb.from("betting_games").insert(row);
   if (error) return say(friendlyError(error));
-  bet.editing = null; await loadBets(true); toast("Saved"); render();
+  bet.editing = null; bet.results = null; await loadBets(true); toast("Saved"); render();
 }
 Object.assign(ACTIONS, {
   betNew: () => { bet.editing = { league: "NFL", public_side: "home" }; render(); window.scrollTo(0, 0); },
@@ -3141,7 +3175,7 @@ Object.assign(ACTIONS, {
     if (el.dataset.sure !== "1") { el.dataset.sure = "1"; el.textContent = "Tap again to delete"; return; }
     const { error } = await sb.from("betting_games").delete().eq("id", el.dataset.id);
     if (error) return toast(friendlyError(error), "bad");
-    bet.editing = null; await loadBets(true); toast("Deleted"); render();
+    bet.editing = null; bet.results = null; await loadBets(true); toast("Deleted"); render();
   },
 });
 
