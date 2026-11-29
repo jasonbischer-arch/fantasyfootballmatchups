@@ -1317,7 +1317,7 @@ def site_routes(data: dict) -> list[tuple]:
     routes += [
         ("gambling", "Reverse Line Movement Picks: NFL & College Football · The Sports Mattress",
          "A betting model based on reverse line movement for the NFL and college football. "
-         "All-time record 1,088-624 (64%). Free with an account.",
+         "All-time record 1,088-724 (60%). Free with an account.",
          "Reverse line movement", "A betting model based on reverse line movement.", True),
         ("forum", "Fantasy Football Forum: Start/Sit Advice, Stats & Articles · The Sports Mattress",
          "Ask start/sit and trade questions, share stats and read fantasy football articles from other managers. Free to join.",

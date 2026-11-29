@@ -806,3 +806,11 @@ table.h2h tbody th { font: 600 13px/1.2 var(--body); color: var(--muted); backgr
 .discipline { display: grid; gap: 8px; margin-top: 8px; max-width: 760px; }
 .discipline h2 { margin: 0; font-size: 22px; }
 .discipline p { margin: 0; line-height: 1.6; }
+
+.profit { display: grid; gap: 4px; margin: 4px 0 8px; }
+.profit .k { font: 700 12px/1 var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.profit-v { font: 800 34px/1.05 var(--display); }
+.profit-v.up { color: #2e9e63; }
+.profit-v.down { color: #d64545; }
+.profit .s { font-size: 13px; color: var(--muted); }
+.gate .profit { margin: 0; box-shadow: none; }

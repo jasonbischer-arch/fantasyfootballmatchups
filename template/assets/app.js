@@ -2997,7 +2997,7 @@ Object.assign(ACTIONS, {
 // against it), books are taking sharp money on the other side, so we fade the public team at the current number.
 // Spreads are stored for the public side (Bengals -5 -> -3 is a move in their favor: the number went up).
 const RLM = { minPublic: 65, minMove: 0.5 };
-const RLM_HISTORY = { NFL: [384, 272], NCAAF: [704, 352] };   // all-time record before the site started tracking
+const RLM_HISTORY = { NFL: [384, 322], NCAAF: [704, 402] };   // all-time record before the site started tracking
 const RLM_LAST_BASE = "WWLLWWWLWWW";                       // results before the site started tracking, oldest -> newest
 const bet = { games: null, editing: null, error: "" };
 const spr = n => (n > 0 ? "+" : "") + (Number.isInteger(+n) ? (+n).toFixed(0) : (+n).toFixed(1)).replace(/^\+?0$/, "PK");
@@ -3055,6 +3055,17 @@ function rlmSummary(results) {
   const last10 = seq.slice(-10).split("");
   return { rec, last10, l10w: last10.filter(x => x === "W").length, l10l: last10.filter(x => x === "L").length };
 }
+// Profit flat-betting $100 a play at -110: a win pays $90.91, a loss costs $100.
+const UNIT = 100, ODDS = -110;
+function profitBox(w, l) {
+  const winPays = UNIT * 100 / Math.abs(ODDS), profit = w * winPays - l * UNIT;
+  const money = n => "$" + Math.round(Math.abs(n)).toLocaleString("en-US");
+  return `<section class="panel panel-pad profit">
+    <span class="k">If you had bet $${UNIT} a play</span>
+    <span class="profit-v ${profit >= 0 ? "up" : "down"}">${profit >= 0 ? "You'd be up" : "You'd be down"} ${money(profit)}</span>
+    <span class="s">${(w + l).toLocaleString("en-US")} bets at ${ODDS}: each win pays $${winPays.toFixed(2)}, each loss costs $${UNIT}. That's ${profit >= 0 ? "+" : "-"}$${Math.abs(profit / (w + l)).toFixed(2)} per bet, a ${((profit / ((w + l) * UNIT)) * 100).toFixed(1)}% return on every dollar wagered.</span>
+  </section>`;
+}
 function disciplineBox() {
   return `<section class="panel panel-pad discipline">
     <h2>Gambling is about consistency</h2>
@@ -3084,6 +3095,7 @@ function renderGambling() {
           <div><span class="k">Last 10</span><span class="v">${S.l10w}-${S.l10l}</span>${last10Html(S.last10)}</div>
           <div><span class="k">All-time</span><span class="v">${w}-${l}</span><span class="s">${pctTxt(w, l)} · NFL ${S.rec.NFL[0]}-${S.rec.NFL[1]} · College ${S.rec.NCAAF[0]}-${S.rec.NCAAF[1]}</span></div>
         </div>
+        ${profitBox(w, l)}
         <p>Create a free account to see today's plays.</p>
         <div class="row-actions"><a class="btn primary" href="#signup">Create a free account</a><a class="btn" href="#login">Log in</a></div>
       </div>
@@ -3132,6 +3144,7 @@ function renderGambling() {
       ${card("All-time record", nw + cw, nl + cl, "NFL + college")}${card("NFL", nw, nl)}${card("College football", cw, cl)}
       <div class="tile panel"><span class="k">Last 10</span><span class="v">${l10w}-${l10l}</span>${last10Html(last10)}</div>
     </section>
+    ${profitBox(nw + cw, nl + cl)}
     ${bet.error ? `<p class="auth-msg bad">${esc(bet.error)}</p>` : ""}
     <section class="section"><div class="section-head"><h2>Today's plays</h2><span class="muted">${plays.length} play${plays.length === 1 ? "" : "s"}</span></div>
       ${plays.length ? `<div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${plays.map(playRow).join("")}</tbody></table></div>`
