@@ -3058,13 +3058,17 @@ function rlmSummary(results) {
 }
 // Profit flat-betting $100 a play at -110: a win pays $90.91, a loss costs $100, a push $0. Shown rounded.
 const UNIT = 100, ODDS = -110;
-function profitBox(w, l, p) {
-  const profit = w * UNIT * 100 / Math.abs(ODDS) - l * UNIT;
-  const approx = "$" + (Math.round(Math.abs(profit) / 100) * 100).toLocaleString("en-US");
+const flatProfit = (w, l) => w * UNIT * 100 / Math.abs(ODDS) - l * UNIT;
+function profitBox(w, l, p, l10w, l10l) {
+  const approx = (n, step) => "$" + (Math.round(Math.abs(n) / step) * step).toLocaleString("en-US");
+  const line = (n, step) => `<span class="profit-pre">${n >= 0 ? "You'd be up" : "You'd be down"} approximately</span><span class="profit-v ${n >= 0 ? "up" : "down"}">${approx(n, step)}</span>`;
+  const all = flatProfit(w, l), last = flatProfit(l10w, l10l);
   return `<section class="panel panel-pad profit">
     <span class="k">If you had bet $${UNIT} a play</span>
-    <span class="profit-v ${profit >= 0 ? "up" : "down"}">${profit >= 0 ? "You'd be up" : "You'd be down"} approximately ${approx}</span>
-    <span class="s">Based on ${(w + l + p).toLocaleString("en-US")} plays of $${UNIT} each (${p.toLocaleString("en-US")} pushes).</span>
+    <div class="profit-grid">
+      <div><span class="profit-label">All-time</span>${line(all, 100)}<span class="s">${(w + l + p).toLocaleString("en-US")} plays (${p.toLocaleString("en-US")} pushes)</span></div>
+      <div><span class="profit-label">Last 10</span>${line(last, 10)}<span class="s">${l10w}-${l10l} over the last 10 plays</span></div>
+    </div>
   </section>`;
 }
 function disciplineBox() {
@@ -3096,7 +3100,7 @@ function renderGambling() {
           <div><span class="k">Last 10</span><span class="v">${S.l10w}-${S.l10l}</span>${last10Html(S.last10)}</div>
           <div><span class="k">All-time (W-L-P)</span><span class="v">${wlp(w, l, pu)}</span><span class="s">${pctTxt(w, l)} · NFL ${wlp(...S.rec.NFL)} · College ${wlp(...S.rec.NCAAF)}</span></div>
         </div>
-        ${profitBox(w, l, pu)}
+        ${profitBox(w, l, pu, S.l10w, S.l10l)}
         <p>Create a free account to see today's plays.</p>
         <div class="row-actions"><a class="btn primary" href="#signup">Create a free account</a><a class="btn" href="#login">Log in</a></div>
       </div>
@@ -3145,7 +3149,7 @@ function renderGambling() {
       ${card("All-time (W-L-P)", nw + cw, nl + cl, np + cp, "NFL + college")}${card("NFL", nw, nl, np)}${card("College football", cw, cl, cp)}
       <div class="tile panel"><span class="k">Last 10</span><span class="v">${l10w}-${l10l}</span>${last10Html(last10)}</div>
     </section>
-    ${profitBox(nw + cw, nl + cl, np + cp)}
+    ${profitBox(nw + cw, nl + cl, np + cp, l10w, l10l)}
     ${bet.error ? `<p class="auth-msg bad">${esc(bet.error)}</p>` : ""}
     <section class="section"><div class="section-head"><h2>Today's plays</h2><span class="muted">${plays.length} play${plays.length === 1 ? "" : "s"}</span></div>
       ${plays.length ? `<div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${plays.map(playRow).join("")}</tbody></table></div>`

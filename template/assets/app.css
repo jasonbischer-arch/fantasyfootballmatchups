@@ -814,3 +814,9 @@ table.h2h tbody th { font: 600 13px/1.2 var(--body); color: var(--muted); backgr
 .profit-v.down { color: #d64545; }
 .profit .s { font-size: 13px; color: var(--muted); }
 .gate .profit { margin: 0; box-shadow: none; }
+.profit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.profit-grid > div { display: grid; gap: 4px; align-content: start; }
+.profit-label { font-weight: 700; font-size: 14px; }
+@media (max-width: 560px) { .profit-grid { grid-template-columns: 1fr; } .profit-v { font-size: 28px; } }
+.profit-pre { font-size: 14px; color: var(--muted); }
+.profit-grid .profit-v { font-size: 38px; }
