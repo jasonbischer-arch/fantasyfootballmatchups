@@ -2997,7 +2997,7 @@ Object.assign(ACTIONS, {
 // against it), books are taking sharp money on the other side, so we fade the public team at the current number.
 // Spreads are stored for the public side (Bengals -5 -> -3 is a move in their favor: the number went up).
 const RLM = { minPublic: 65, minMove: 0.5 };
-const RLM_HISTORY = { NFL: [384, 322], NCAAF: [704, 402] };   // all-time record before the site started tracking
+const RLM_HISTORY = { NFL: [384, 322, 31], NCAAF: [704, 402, 20] };   // all-time W-L-P before the site started tracking
 const RLM_LAST_BASE = "WWLLWWWLWWW";                       // results before the site started tracking, oldest -> newest
 const bet = { games: null, editing: null, error: "" };
 const spr = n => (n > 0 ? "+" : "") + (Number.isInteger(+n) ? (+n).toFixed(0) : (+n).toFixed(1)).replace(/^\+?0$/, "PK");
@@ -3042,6 +3042,7 @@ function rlmRecord(games, league) {
   games.forEach(g => { if (league && g.league !== league) return; const e = rlmEval(g); if (!e.signal || !e.result) return; if (e.result === "W") w++; else if (e.result === "L") l++; else p++; });
   return { w, l, p };
 }
+const wlp = (w, l, p) => `${w.toLocaleString("en-US")}-${l.toLocaleString("en-US")}-${p.toLocaleString("en-US")}`;
 function kickTxt(iso) { return iso ? new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET" : "TBD"; }
 
 function last10Html(last10) {
@@ -3051,19 +3052,19 @@ function last10Html(last10) {
 function rlmSummary(results) {
   const rec = { NFL: [...RLM_HISTORY.NFL], NCAAF: [...RLM_HISTORY.NCAAF] };
   let seq = RLM_LAST_BASE;
-  results.forEach(r => { if (r.result === "P" || !rec[r.league]) return; rec[r.league][r.result === "W" ? 0 : 1]++; seq += r.result; });
+  results.forEach(r => { if (!rec[r.league]) return; rec[r.league][r.result === "W" ? 0 : r.result === "L" ? 1 : 2]++; if (r.result !== "P") seq += r.result; });
   const last10 = seq.slice(-10).split("");
   return { rec, last10, l10w: last10.filter(x => x === "W").length, l10l: last10.filter(x => x === "L").length };
 }
-// Profit flat-betting $100 a play at -110: a win pays $90.91, a loss costs $100.
+// Profit flat-betting $100 a play at -110: a win pays $90.91, a loss costs $100, a push $0. Shown rounded.
 const UNIT = 100, ODDS = -110;
-function profitBox(w, l) {
-  const winPays = UNIT * 100 / Math.abs(ODDS), profit = w * winPays - l * UNIT;
-  const money = n => "$" + Math.round(Math.abs(n)).toLocaleString("en-US");
+function profitBox(w, l, p) {
+  const profit = w * UNIT * 100 / Math.abs(ODDS) - l * UNIT;
+  const approx = "$" + (Math.round(Math.abs(profit) / 100) * 100).toLocaleString("en-US");
   return `<section class="panel panel-pad profit">
     <span class="k">If you had bet $${UNIT} a play</span>
-    <span class="profit-v ${profit >= 0 ? "up" : "down"}">${profit >= 0 ? "You'd be up" : "You'd be down"} ${money(profit)}</span>
-    <span class="s">${(w + l).toLocaleString("en-US")} bets at ${ODDS}: each win pays $${winPays.toFixed(2)}, each loss costs $${UNIT}. That's ${profit >= 0 ? "+" : "-"}$${Math.abs(profit / (w + l)).toFixed(2)} per bet, a ${((profit / ((w + l) * UNIT)) * 100).toFixed(1)}% return on every dollar wagered.</span>
+    <span class="profit-v ${profit >= 0 ? "up" : "down"}">${profit >= 0 ? "You'd be up" : "You'd be down"} approximately ${approx}</span>
+    <span class="s">Based on ${(w + l + p).toLocaleString("en-US")} plays of $${UNIT} each (${p.toLocaleString("en-US")} pushes).</span>
   </section>`;
 }
 function disciplineBox() {
@@ -3087,15 +3088,15 @@ function renderGambling() {
   if (!signedIn()) {
     store.set("tsm-return", "gambling");
     if (!bet.results) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; loadPublicResults().then(() => { if (state.page === "gambling") render(); }); return; }
-    const S = rlmSummary(bet.results), w = S.rec.NFL[0] + S.rec.NCAAF[0], l = S.rec.NFL[1] + S.rec.NCAAF[1];
+    const S = rlmSummary(bet.results), w = S.rec.NFL[0] + S.rec.NCAAF[0], l = S.rec.NFL[1] + S.rec.NCAAF[1], pu = S.rec.NFL[2] + S.rec.NCAAF[2];
     $("#page").innerHTML = `${pageHead("Gambling", "Reverse line movement", "A betting model based on reverse line movement.")}
       <div class="panel panel-pad gate">
-        <h2>A proven model that wins over 60% of the time</h2>
+        <h2>A proven model that wins about 60% of the time</h2>
         <div class="gate-stats">
           <div><span class="k">Last 10</span><span class="v">${S.l10w}-${S.l10l}</span>${last10Html(S.last10)}</div>
-          <div><span class="k">All-time</span><span class="v">${w}-${l}</span><span class="s">${pctTxt(w, l)} · NFL ${S.rec.NFL[0]}-${S.rec.NFL[1]} · College ${S.rec.NCAAF[0]}-${S.rec.NCAAF[1]}</span></div>
+          <div><span class="k">All-time (W-L-P)</span><span class="v">${wlp(w, l, pu)}</span><span class="s">${pctTxt(w, l)} · NFL ${wlp(...S.rec.NFL)} · College ${wlp(...S.rec.NCAAF)}</span></div>
         </div>
-        ${profitBox(w, l)}
+        ${profitBox(w, l, pu)}
         <p>Create a free account to see today's plays.</p>
         <div class="row-actions"><a class="btn primary" href="#signup">Create a free account</a><a class="btn" href="#login">Log in</a></div>
       </div>
@@ -3107,8 +3108,8 @@ function renderGambling() {
   const games = bet.games;
   if (!games) { $("#page").innerHTML = `<p class="loading">Loading games…</p>`; loadBets().then(() => { if (state.page === "gambling") render(); }); return; }
   const tracked = { NFL: rlmRecord(games, "NFL"), NCAAF: rlmRecord(games, "NCAAF") };
-  const all = lg => { const h = RLM_HISTORY[lg], t = tracked[lg]; return [h[0] + t.w, h[1] + t.l]; };
-  const [nw, nl] = all("NFL"), [cw, cl] = all("NCAAF");
+  const all = lg => { const h = RLM_HISTORY[lg], t = tracked[lg]; return [h[0] + t.w, h[1] + t.l, h[2] + t.p]; };
+  const [nw, nl, np] = all("NFL"), [cw, cl, cp] = all("NCAAF");
   const now = Date.now();
   const rows = games.map(g => ({ g, e: rlmEval(g) }));
   // Today's plays: games kicking off today (Eastern time). The model runs about an hour before each game.
@@ -3123,7 +3124,7 @@ function renderGambling() {
     .sort((a, b) => new Date(a.g.kickoff || a.g.created_at) - new Date(b.g.kickoff || b.g.created_at)).map(r => r.e.result).join("");
   const last10 = (RLM_LAST_BASE + tracked10).slice(-10).split("");
   const l10w = last10.filter(x => x === "W").length, l10l = last10.length - l10w;
-  const card = (label, w, l, sub) => `<div class="tile panel"><span class="k">${label}</span><span class="v">${w}-${l}</span><span class="s">${pctTxt(w, l)}${sub ? ` · ${sub}` : ""}</span></div>`;
+  const card = (label, w, l, p, sub) => `<div class="tile panel"><span class="k">${label}</span><span class="v">${wlp(w, l, p)}</span><span class="s">${pctTxt(w, l)}${sub ? ` · ${sub}` : ""}</span></div>`;
   const lineTxt = (g, n) => (g.market === "total" ? (+n).toFixed(1).replace(/\.0$/, "") : spr(n));
   const playRow = ({ g, e }) => `<tr>
       <td><span class="tag mid">${esc(g.league)}</span></td><td>${esc(kickTxt(g.kickoff))}</td>
@@ -3141,10 +3142,10 @@ function renderGambling() {
       ${account.isAdmin ? `<button type="button" class="btn primary" data-action="betNew">Add a game</button>` : ""}</div>
     ${bet.editing ? betForm() : ""}
     <section class="rlm-tiles">
-      ${card("All-time record", nw + cw, nl + cl, "NFL + college")}${card("NFL", nw, nl)}${card("College football", cw, cl)}
+      ${card("All-time (W-L-P)", nw + cw, nl + cl, np + cp, "NFL + college")}${card("NFL", nw, nl, np)}${card("College football", cw, cl, cp)}
       <div class="tile panel"><span class="k">Last 10</span><span class="v">${l10w}-${l10l}</span>${last10Html(last10)}</div>
     </section>
-    ${profitBox(nw + cw, nl + cl)}
+    ${profitBox(nw + cw, nl + cl, np + cp)}
     ${bet.error ? `<p class="auth-msg bad">${esc(bet.error)}</p>` : ""}
     <section class="section"><div class="section-head"><h2>Today's plays</h2><span class="muted">${plays.length} play${plays.length === 1 ? "" : "s"}</span></div>
       ${plays.length ? `<div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${plays.map(playRow).join("")}</tbody></table></div>`

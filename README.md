@@ -91,13 +91,13 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
   `betting_games` table can only be read by signed-in users). Login or sign-up from there returns to the page.
 - The model: fade any team with **more than 65% of the public bets** whose spread moved **in its favor** from the open
   (e.g. Bengals −5 → −3 with 68% of bets: take the opponent +3). Thresholds are `RLM` in `app.js`.
-- Shows **today's plays** (games kicking off today, Eastern time; the model runs about an hour before each game), the record (all-time baseline `RLM_HISTORY`: NFL 384-322, NCAAF 704-402, plus every play graded on the site),
+- Shows **today's plays** (games kicking off today, Eastern time; the model runs about an hour before each game), the record (all-time baseline `RLM_HISTORY`: W-L-P NFL 384-322-31, NCAAF 704-402-20, plus every play graded on the site),
   the **last 10** as green W / red L (seeded with `RLM_LAST_BASE`, oldest → newest, then each graded play is added),
   this week's plays, a watch list and graded results.
 - The sign-up screen shows the live last 10 and all-time record (from `rlm_results()`, a database function that
   returns only graded results, with the same 65% / 0.5-point rule as `RLM`) plus the bankroll-discipline note, which also
   appears at the bottom of the members' page.
-- A profit box shows what flat $100 bets at -110 would be up (`UNIT`, `ODDS` in `app.js`), from the live record.
+- A profit box shows roughly what flat $100 bets would be up (figured at -110, pushes $0; `UNIT`, `ODDS` in `app.js`), from the live record.
 - Admins add and edit games on the page ("Add a game"): either a **model** entry (public side, bets %, opening and
   current line) or a **direct play** (pick and line), for a **spread** or a **total** (over/under). For totals the
   model fades an Over that's at 65%+ when the total drops (or an Under when it rises). Kickoffs show in Eastern time. Plays are graded automatically against the current spread once
