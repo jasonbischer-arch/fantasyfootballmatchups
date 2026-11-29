@@ -268,6 +268,7 @@ function route(scroll) {
   else if (STATIC_ROUTE.test(h)) state.page = "static";
   else state.page = PAGES.includes(h) ? h : (CLEAN && h !== "home" ? "notfound" : "home");
   if (state.page === "matchups" && !POS.includes(state.pos)) state.pos = "QB";
+  if (!["login", "signup", "forgot", "reset", "gambling"].includes(state.page)) store.set("tsm-return", null);
   const navPage = { post: "forum", write: "forum", moderate: "forum" }[state.page] || state.page;
   document.querySelectorAll("#nav a").forEach(a => {
     if (a.dataset.page === navPage) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -1791,13 +1792,15 @@ async function loadCloud() {
   clearSettingsCaches();
 }
 
+// Pages that ask people to log in (Gambling) remember themselves so login/sign-up comes back to them.
+function takeReturn() { const r = store.get("tsm-return", null); store.set("tsm-return", null); return r; }
 function initAuth() {
   renderAcct();
   if (!sb) return;
   if (AUTH_LANDING && AUTH_LANDING.error) {
     toast(/expired|invalid/i.test(AUTH_LANDING.error) ? "That email link has expired. Log in, or request a new link." : AUTH_LANDING.error, "bad");
   } else if (AUTH_LANDING && AUTH_LANDING.type === "signup") {
-    setTimeout(() => { toast("Email confirmed. Welcome to The Sports Mattress!"); if (state.page === "home") navigate("my-team"); }, 600);
+    setTimeout(() => { toast("Email confirmed. Welcome to The Sports Mattress!"); if (state.page === "home") navigate(takeReturn() || "my-team"); }, 600);
   }
   sb.auth.onAuthStateChange((event, session) => {
     const was = account.user && account.user.id;
@@ -1813,7 +1816,7 @@ function initAuth() {
       clearSettingsCaches(); renderAcct(); render();
     }
     renderAcct();
-    if (firstCheck && !account.user && ["account", "write", "moderate"].includes(state.page)) render();
+    if (firstCheck && !account.user && ["account", "write", "moderate", "gambling"].includes(state.page)) render();
   });
 }
 
@@ -2425,7 +2428,7 @@ async function onAuthSubmit(e) {
       if (!val("liEmail") || !val("liPass")) return say("Enter your email and password.");
       const { error } = await sb.auth.signInWithPassword({ email: val("liEmail").trim(), password: val("liPass") });
       if (error) return say(friendlyError(error));
-      toast("Welcome back!"); navigate("my-team");
+      toast("Welcome back!"); navigate(takeReturn() || "my-team");
     } else if (f.id === "signupForm") {
       if (!/^\S+@\S+\.\S+$/.test(val("suEmail").trim())) return say("Enter a valid email address.");
       if (val("suPass").length < MIN_PASSWORD) return say(`Use a password of at least ${MIN_PASSWORD} characters.`);
@@ -2434,7 +2437,7 @@ async function onAuthSubmit(e) {
         options: { data: { display_name: val("suName").trim() || undefined }, emailRedirectTo: SB_CFG.site || location.href.split("#")[0] },
       });
       if (error) return say(friendlyError(error));
-      if (data.session) { toast("Account created. You're logged in!"); navigate("my-team"); }
+      if (data.session) { toast("Account created. You're logged in!"); navigate(takeReturn() || "my-team"); }
       else if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) say("There's already an account with that email. Log in instead, or reset your password.");
       else say("Almost done: check your email and click the confirmation link, then log in.", true);
     } else if (f.id === "forgotForm") {
@@ -2995,6 +2998,7 @@ Object.assign(ACTIONS, {
 // Spreads are stored for the public side (Bengals -5 -> -3 is a move in their favor: the number went up).
 const RLM = { minPublic: 65, minMove: 0.5 };
 const RLM_HISTORY = { NFL: [48, 34], NCAAF: [88, 44] };   // all-time record before the site started tracking
+const RLM_LAST_BASE = "WWLLWWWLWWW";                       // results before the site started tracking, oldest -> newest
 const bet = { games: null, editing: null, error: "" };
 const spr = n => (n > 0 ? "+" : "") + (Number.isInteger(+n) ? (+n).toFixed(0) : (+n).toFixed(1)).replace(/^\+?0$/, "PK");
 const pctTxt = (w, l) => (w + l ? `${Math.round(w / (w + l) * 1000) / 10}%` : "—");
@@ -3030,6 +3034,19 @@ function rlmRecord(games, league) {
 function kickTxt(iso) { return iso ? new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "TBD"; }
 
 function renderGambling() {
+  if (sb && !account.ready) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; return; }
+  if (!signedIn()) {
+    store.set("tsm-return", "gambling");
+    $("#page").innerHTML = `${pageHead("Gambling", "Reverse line movement", "A betting model based on reverse line movement.")}
+      <div class="panel panel-pad gate">
+        <h2>Free for members</h2>
+        <p>Create a free account to see this week's plays, our last 10 results and the full record.</p>
+        <div class="row-actions"><a class="btn primary" href="#signup">Create a free account</a><a class="btn" href="#login">Log in</a></div>
+      </div>
+      <p class="muted rlm-legal">For entertainment and information only. Must be 21+ and in a state where sports betting is legal. If you or someone you know has a gambling problem, call 1-800-GAMBLER.</p>`;
+    cleanLinks($("#page"));
+    return;
+  }
   const games = bet.games;
   if (!games) { $("#page").innerHTML = `<p class="loading">Loading games…</p>`; loadBets().then(() => { if (state.page === "gambling") render(); }); return; }
   const tracked = { NFL: rlmRecord(games, "NFL"), NCAAF: rlmRecord(games, "NCAAF") };
@@ -3040,6 +3057,11 @@ function renderGambling() {
   const open = rows.filter(r => r.e.result == null && (!r.g.kickoff || new Date(r.g.kickoff).getTime() > now - 4 * 3600e3));
   const plays = open.filter(r => r.e.signal), watch = open.filter(r => !r.e.signal && +r.g.public_bets_pct > RLM.minPublic);
   const graded = rows.filter(r => r.e.signal && r.e.result).slice(0, 40);
+  // Last 10: results from before the site, then every play graded here (oldest -> newest).
+  const tracked10 = rows.filter(r => r.e.signal && r.e.result && r.e.result !== "P")
+    .sort((a, b) => new Date(a.g.kickoff || a.g.created_at) - new Date(b.g.kickoff || b.g.created_at)).map(r => r.e.result).join("");
+  const last10 = (RLM_LAST_BASE + tracked10).slice(-10).split("");
+  const l10w = last10.filter(x => x === "W").length, l10l = last10.length - l10w;
   const card = (label, w, l, sub) => `<div class="tile panel"><span class="k">${label}</span><span class="v">${w}-${l}</span><span class="s">${pctTxt(w, l)}${sub ? ` · ${sub}` : ""}</span></div>`;
   const playRow = ({ g, e }) => `<tr>
       <td><span class="tag mid">${esc(g.league)}</span></td><td>${esc(kickTxt(g.kickoff))}</td>
@@ -3053,27 +3075,22 @@ function renderGambling() {
       ${account.isAdmin ? `<td><button type="button" class="btn small" data-action="betEdit" data-id="${g.id}">Edit</button></td>` : ""}</tr>`;
   const head = cols => `<thead><tr>${cols.map(c => `<th scope="col">${c}</th>`).join("")}${account.isAdmin ? `<th scope="col"></th>` : ""}</tr></thead>`;
   $("#page").innerHTML = `
-    <div class="pro-head">${pageHead("Gambling", "Reverse line movement", `When more than ${RLM.minPublic}% of the public bets one team and the line still moves in that team's favor, sharp money is on the other side. We fade the public team.`)}
+    <div class="pro-head">${pageHead("Gambling", "Reverse line movement", "A betting model based on reverse line movement.")}
       ${account.isAdmin ? `<button type="button" class="btn primary" data-action="betNew">Add a game</button>` : ""}</div>
     ${bet.editing ? betForm() : ""}
     <section class="rlm-tiles">
       ${card("All-time record", nw + cw, nl + cl, "NFL + college")}${card("NFL", nw, nl)}${card("College football", cw, cl)}
-      ${card("Tracked on this site", tracked.NFL.w + tracked.NCAAF.w, tracked.NFL.l + tracked.NCAAF.l, `${tracked.NFL.p + tracked.NCAAF.p} push${tracked.NFL.p + tracked.NCAAF.p === 1 ? "" : "es"}`)}
+      <div class="tile panel"><span class="k">Last 10</span><span class="v">${l10w}-${l10l}</span>
+        <span class="last10" aria-label="Last 10 results, oldest to newest">${last10.map(x => `<i class="${x === "W" ? "w" : "l"}" title="${x === "W" ? "Win" : "Loss"}">${x}</i>`).join("")}</span></div>
     </section>
     ${bet.error ? `<p class="auth-msg bad">${esc(bet.error)}</p>` : ""}
     <section class="section"><div class="section-head"><h2>This week's plays</h2><span class="muted">${plays.length} play${plays.length === 1 ? "" : "s"}</span></div>
       ${plays.length ? `<div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${plays.map(playRow).join("")}</tbody></table></div>`
-        : `<p class="panel panel-pad empty">No reverse line movement plays yet this week. Lines move most in the last 24 hours before kickoff.</p>`}</section>
-    ${watch.length ? `<section class="section"><div class="section-head"><h2>Watching</h2><span class="muted">Public over ${RLM.minPublic}%, line hasn't moved their way</span></div>
+        : `<p class="panel panel-pad empty">No plays yet this week. Check back closer to kickoff.</p>`}</section>
+    ${watch.length ? `<section class="section"><div class="section-head"><h2>Watching</h2><span class="muted">Heavy public side, no move yet</span></div>
       <div class="table-box"><table class="rlm-table">${head(["League", "Kickoff", "Game", "Public side", "Line move", "Play"])}<tbody>${watch.map(playRow).join("")}</tbody></table></div></section>` : ""}
     ${graded.length ? `<section class="section"><div class="section-head"><h2>Results</h2><span class="muted">Graded at the line when the play was made</span></div>
       <div class="table-box"><table class="rlm-table">${head(["League", "Date", "Final", "Play", "Result"])}<tbody>${graded.map(resRow).join("")}</tbody></table></div></section>` : ""}
-    <section class="panel panel-pad rlm-how"><h2>How the system works</h2>
-      <ol><li>Find games where one team has <b>more than ${RLM.minPublic}% of the public bets</b> against the spread.</li>
-        <li>Compare the opening line with the current line. With that much public money, books should move the line <b>against</b> the popular team.</li>
-        <li>If it moves the other way, toward the popular team, the big money is on the other side. <b>We take the other side</b> at the current number.</li></ol>
-      <p class="muted">Example: the Bengals open −5 and take 68% of the bets. If the line drops to −3, books are making Cincinnati cheaper despite the public money, so we take their opponent +3.</p>
-    </section>
     <p class="muted rlm-legal">For entertainment and information only. Past results don't guarantee future results. Must be 21+ and in a state where sports betting is legal. If you or someone you know has a gambling problem, call 1-800-GAMBLER.</p>`;
   cleanLinks($("#page"));
 }

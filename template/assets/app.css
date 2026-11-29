@@ -784,10 +784,15 @@ table.h2h tbody th { font: 600 13px/1.2 var(--body); color: var(--muted); backgr
 @media (max-width: 760px) { .rlm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .rlm-table td { white-space: nowrap; }
 .rlm-play b { color: var(--good-text, #1d5c3d); }
-.rlm-how ol { margin: 8px 0; padding-left: 22px; display: grid; gap: 6px; }
-.rlm-how h2 { margin: 0; font-size: 22px; }
 .rlm-legal { font-size: 12px; }
 .bet-form { display: grid; gap: 12px; margin-bottom: 16px; }
 .bet-form h2 { margin: 0; }
 .bet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
 .bet-grid input, .bet-grid select { font: 500 15px/1.2 var(--body); padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); width: 100%; }
+.last10 { display: flex; gap: 3px; flex-wrap: wrap; }
+.last10 i { font: 800 12px/1 var(--display); font-style: normal; width: 20px; height: 20px; border-radius: 4px; display: grid; place-items: center; color: #fff; }
+.last10 i.w { background: #2e9e63; }
+.last10 i.l { background: #d64545; }
+.gate { display: grid; gap: 10px; max-width: 560px; }
+.gate h2 { margin: 0; }
+.gate p { margin: 0; }

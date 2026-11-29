@@ -87,15 +87,17 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
 
 ## Gambling (reverse line movement)
 
-- `/gambling/`: fade any team with **more than 65% of the public bets** whose spread moved **in its favor** from the
-  open (e.g. Bengals −5 → −3 with 68% of bets: take the opponent +3). Thresholds are `RLM` in `app.js`.
-- Shows this week's plays, a watch list (public over 65%, no move yet), graded results, and the record: the all-time
-  baseline (`RLM_HISTORY`: NFL 48-34, NCAAF 88-44) plus every play graded on the site.
-- Games live in the `betting_games` table (public read, admin write). Admins add and edit them on the page
-  ("Add a game": teams, public side, bets %, money %, opening and current spread, final score). Plays are graded
-  automatically against the current spread once a final score is entered.
-- Public betting percentages aren't pulled automatically yet: Action Network and SportsBettingDime don't offer them
-  for reuse, so that needs a licensed data source or manual entry.
+- `/gambling/` is for **logged-in accounts only** (signed-out visitors get a free sign-up prompt, and the
+  `betting_games` table can only be read by signed-in users). Login or sign-up from there returns to the page.
+- The model: fade any team with **more than 65% of the public bets** whose spread moved **in its favor** from the open
+  (e.g. Bengals −5 → −3 with 68% of bets: take the opponent +3). Thresholds are `RLM` in `app.js`.
+- Shows the record (all-time baseline `RLM_HISTORY`: NFL 48-34, NCAAF 88-44, plus every play graded on the site),
+  the **last 10** as green W / red L (seeded with `RLM_LAST_BASE`, oldest → newest, then each graded play is added),
+  this week's plays, a watch list and graded results.
+- Admins add and edit games on the page ("Add a game"). Plays are graded automatically against the current spread once
+  a final score is entered; pushes don't count toward the record or the last 10.
+- Public betting percentages aren't pulled automatically: Action Network and SportsBettingDime don't offer them for
+  reuse, so that needs a licensed data source or manual entry.
 
 ## Reliability, off-season and keep-alive
 
