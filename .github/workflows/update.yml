@@ -6,7 +6,7 @@ on:
   schedule:
     - cron: "0 9 * * *"    # 5am EDT
     - cron: "0 10 * * *"   # 5am EST
-    # New blog posts get their pages and sitemap entries: every 3 hours.
+    # Every 3 hours: new forum threads, Sports Betting results, injury updates (reusing downloads under 6 hours old).
     - cron: "17 */3 * * *"
   workflow_dispatch:
     inputs:
@@ -65,6 +65,9 @@ jobs:
           key: nflverse-${{ github.run_id }}
           restore-keys: nflverse-
       - name: Build charts
+        env:
+          # Daily 5am runs and manual runs download everything fresh; the 3-hourly runs reuse recent downloads.
+          FRESH: ${{ (github.event.schedule == '0 9 * * *' || github.event.schedule == '0 10 * * *' || github.event_name == 'workflow_dispatch') && '1' || '0' }}
         run: python build.py ${{ github.event.inputs.week && format('--week {0}', github.event.inputs.week) || '' }}
       - name: Report stale data sources
         id: report

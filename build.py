@@ -129,7 +129,10 @@ def fetch(url: str, name: str, max_age_hours: float = 6, attempts: int = 4, user
     import time
     CACHE.mkdir(exist_ok=True)
     path = CACHE / name
-    if path.exists() and (dt.datetime.now().timestamp() - path.stat().st_mtime) < max_age_hours * 3600:
+    # FRESH=1 (the daily 5am run and manual runs) re-downloads everything that normally refreshes every few hours,
+    # so the morning update always has the latest stats, injuries and depth charts. Slow-changing files keep their cache.
+    fresh = os.environ.get("FRESH") == "1" and max_age_hours <= 6
+    if path.exists() and not fresh and (dt.datetime.now().timestamp() - path.stat().st_mtime) < max_age_hours * 3600:
         return path
     req = urllib.request.Request(url, headers={"User-Agent": user_agent, "Accept": "application/rss+xml, application/xml, text/xml, */*"})
     tmp = path.with_suffix(".part")
