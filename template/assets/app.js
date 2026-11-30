@@ -429,6 +429,12 @@ function onInput(e) {
   if (t.id === "mSearch") { state.q = t.value; return renderSoon(); }
   if (t.id === "plSearch") { state.pl.q = t.value; state.pl.limit = 50; return renderSoon(); }
   if (t.id === "plTeam") { state.pl.team = t.value; state.pl.limit = 50; return render(); }
+  if (t.id === "proA" || t.id === "proB" || t.id === "proGet") {
+    const p = byLabel.get(t.value.trim().toLowerCase());
+    if (p) { hub[t.id === "proA" ? "a" : t.id === "proB" ? "b" : "get"] = p; render(); }
+    return;
+  }
+  if (t.id === "proGive" && e.type === "change") { hub.give = byId.get(t.value) || hub.give; return render(); }
   if (t.id === "pickA" || t.id === "pickB") {
     const slot = t.id === "pickA" ? "a" : "b";
     const v = t.value.trim();
@@ -3180,6 +3186,96 @@ function lockedCard(p) {
     <div class="lock-over"><span aria-hidden="true">🔒</span><b>Pro only</b><button type="button" class="btn small primary" data-action="proScroll">Unlock</button></div>
   </article>`;
 }
+// ---- Pro hub: betting, team, start/sit and trade in one page. Non-Pro visitors get a working glimpse of each.
+const hub = { a: null, b: null, give: null, get: null };
+function lockStrip(text) {
+  return `<div class="hub-lock"><span aria-hidden="true">🔒</span><span>${text}</span><button type="button" class="btn small primary" data-action="proScroll">Unlock with Pro</button></div>`;
+}
+function hubNav() {
+  return `<nav class="hub-nav" aria-label="Pro sections">${[["hub-betting", "Sports betting"], ["hub-team", "Your team"], ["hub-ss", "Start / Sit"], ["hub-trade", "Trade"]]
+    .map(([id, l]) => `<button type="button" class="chip" data-action="proJump" data-to="${id}">${l}</button>`).join("")}</nav>`;
+}
+// Betting: Pro sees today's plays; everyone sees the record and last 10.
+function hubBetting(isP) {
+  if (isP && !bet.games) { loadBets().then(() => { if (state.page === "pro") render(); }); }
+  if (!bet.results) { loadPublicResults().then(() => { if (state.page === "pro") render(); }); }
+  const S = rlmSummary(bet.results || []), w = S.rec.NFL[0] + S.rec.NCAAF[0], l = S.rec.NFL[1] + S.rec.NCAAF[1];
+  const etDay = d => new Date(d).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), today = etDay(Date.now());
+  const plays = isP && bet.games ? bet.games.map(g => ({ g, e: rlmEval(g) })).filter(r => r.e.signal && r.e.result == null && (!r.g.kickoff || etDay(r.g.kickoff) === today)) : [];
+  const fake = [["NFL", "1:00 PM ET", "•••••• +3.5"], ["NCAAF", "3:30 PM ET", "Under ••.5"], ["NFL", "8:20 PM ET", "•••••• −2"]];
+  return `<section class="section hub-sec" id="hub-betting">
+    <div class="section-head"><h2>Sports betting</h2><a href="#sports-betting">Full page →</a></div>
+    <div class="hub-bet">
+      <div class="panel panel-pad hub-bet-rec"><span class="k">Last 10</span><span class="v">${S.l10w}-${S.l10l}</span>${last10Html(S.last10)}
+        <small class="muted">All-time ${wlp(w, l, S.rec.NFL[2] + S.rec.NCAAF[2])} · ${pctTxt(w, l)}</small></div>
+      <div class="panel hub-bet-plays"><div class="hub-bet-head"><b>Today's plays</b><span class="muted">${isP ? `${plays.length} play${plays.length === 1 ? "" : "s"}` : "Pro only"}</span></div>
+        ${isP
+          ? (plays.length ? `<ul class="hub-plays">${plays.map(({ g, e }) => `<li><span class="tag mid">${esc(g.league)}</span><b>${esc(e.pick)}</b><small>${esc(g.away)} @ ${esc(g.home)} · ${esc(kickTxt(g.kickoff))}</small></li>`).join("")}</ul>`
+            : `<p class="muted hub-empty">No plays yet today. We run the model about an hour before kickoff.</p>`)
+          : `<ul class="hub-plays blurred" aria-hidden="true">${fake.map(([lg, t, pick]) => `<li><span class="tag mid">${lg}</span><b>${pick}</b><small>•••••• @ •••••• · ${t}</small></li>`).join("")}</ul>${lockStrip("Today's picks are for Pro members.")}`}
+      </div>
+    </div></section>`;
+}
+// Start/Sit: pre-loaded with the closest lineup decision on the team.
+function ssDefaults(lineup, bench) {
+  const flexy = x => x.p && ["RB", "WR", "TE"].includes(x.p.pos) && !unavailable(x.p);
+  const starters = lineup.filter(flexy).sort((a, b) => a.proj - b.proj), subs = bench.filter(flexy).sort((a, b) => b.proj - a.proj);
+  if (starters[0] && subs[0]) return [starters[0].p, subs[0].p];
+  const all = [...lineup, ...bench].filter(x => x.p).map(x => x.p);
+  return [all[0] || null, all[1] || null];
+}
+function hubStartSit(isP, lineup, bench) {
+  if (!hub.a || !hub.b || !byId.has(hub.a.id) || !byId.has(hub.b.id)) { const [a, b] = ssDefaults(lineup, bench); hub.a = hub.a && byId.has(hub.a.id) ? hub.a : a; hub.b = hub.b && byId.has(hub.b.id) ? hub.b : b; }
+  const A = hub.a, B = hub.b, f = state.fmt;
+  const v = A && B && !offseason() ? verdictFor(A, B, f) : null;
+  const team = [...lineup, ...bench].filter(x => x.p).map(x => x.p);
+  const chips = team.map(p => `<button type="button" class="chip${(A && p.id === A.id) || (B && p.id === B.id) ? " on" : ""}" data-action="hubPick" data-id="${esc(p.id)}"${isP ? "" : " disabled"}>${esc(lastName(p.name))} <small>${p.pos}</small></button>`).join("");
+  return `<section class="section hub-sec" id="hub-ss">
+    <div class="section-head"><h2>Start / Sit</h2><a href="#start-sit">Full tool →</a></div>
+    <div class="panel panel-pad hub-ss">
+      <p class="muted" style="margin:0">${A && B ? "Your closest lineup call this week, preloaded. Pick any two players to compare." : "Link your team to preload your closest lineup call."}</p>
+      <div class="hub-ss-picks">
+        <div class="field"><label for="proA">Player 1</label><input id="proA" type="search" list="playerList" autocomplete="off" value="${A ? esc(playerLabel(A)) : ""}"${isP ? "" : " disabled"}></div>
+        <span class="hub-vs" aria-hidden="true">vs</span>
+        <div class="field"><label for="proB">Player 2</label><input id="proB" type="search" list="playerList" autocomplete="off" value="${B ? esc(playerLabel(B)) : ""}"${isP ? "" : " disabled"}></div>
+      </div>
+      ${team.length ? `<div class="roster-chips"><span class="muted">${isP ? "Tap two from your team:" : "Your team:"}</span>${chips}</div>` : ""}
+      ${v ? `<div class="verdict ${v.cls}"><p class="call">${esc(v.call)}</p><p class="margin">${esc(v.margin)}</p>
+        ${isP ? (v.reasons.length ? `<ul>${v.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : "")
+          : `<ul class="blurred" aria-hidden="true">${v.reasons.slice(0, 3).map(r => `<li>${esc(r)}</li>`).join("")}</ul>${lockStrip("See why, and compare any two players, with Pro.")}`}</div>` : ""}
+    </div></section>`;
+}
+// Trade: market timing for the team (sell high / don't sell low) and a quick one-for-one check.
+function hubTrade(isP, team) {
+  const f = state.fmt, m = playerModel(f);
+  const rows = team.map(p => { const mm = m.byId.get(p.id); if (!mm) return null; const v = rosValue(p, f); return { p, v, t: timingOf(mm, v) }; }).filter(Boolean);
+  const sells = rows.filter(r => r.t.k === "sell"), holds = rows.filter(r => r.t.k === "buy");
+  const tip = r => `<li><b>${plink(r.p)}</b> <small class="muted">${r.p.pos} · ${esc(r.p.team)}</small><span>${esc(r.t.why.slice(0, 2).join("; "))}.</span></li>`;
+  if (!hub.give || !team.some(p => p.id === hub.give.id)) hub.give = (sells[0] || rows[0] || {}).p || null;
+  const G = hub.give, R = hub.get;
+  let check = "";
+  if (G && R) {
+    const a = sideValue([G]), b = sideValue([R]), diff = b.weighted - a.weighted, pctDiff = diff / (Math.max(a.weighted, b.weighted) || 1);
+    const [call, cls] = pctDiff >= 0.15 ? ["You win this trade", "win"] : pctDiff >= 0.05 ? ["Slight edge to you", "win"] : pctDiff > -0.05 ? ["Fair trade", "even"] : pctDiff > -0.15 ? ["Slight edge to them", "lose"] : ["You lose this trade", "lose"];
+    check = `<div class="hub-trade-verdict ${cls}"><b>${call}</b><small>${esc(G.name)} ${f1(rosValue(G, f).trade)} value · ${esc(R.name)} ${f1(rosValue(R, f).trade)} value (rest of season)</small>
+      <button type="button" class="btn small" data-action="hubTradeFull">Open in Trade Analyzer</button></div>`;
+  }
+  const showSells = isP ? sells : sells.slice(0, 1);
+  return `<section class="section hub-sec" id="hub-trade">
+    <div class="section-head"><h2>Trade</h2><a href="#trade">Full Trade Analyzer →</a></div>
+    <div class="hub-trade">
+      <div class="panel panel-pad"><h3>Sell high</h3>${showSells.length ? `<ul class="hub-tips">${showSells.map(tip).join("")}</ul>` : `<p class="muted">Nobody on your team is at a peak right now.</p>`}
+        ${!isP && sells.length > 1 ? lockStrip(`${sells.length - 1} more sell-high tip${sells.length - 1 === 1 ? "" : "s"} for your team.`) : ""}
+        <h3>Don't sell low</h3>${isP ? (holds.length ? `<ul class="hub-tips">${holds.map(tip).join("")}</ul>` : `<p class="muted">No one on your team is undervalued right now.</p>`)
+          : `<ul class="hub-tips blurred" aria-hidden="true"><li><b>••••• •••••</b><span>scoring just •.• over his last 3; a soft stretch is coming.</span></li></ul>`}</div>
+      <div class="panel panel-pad"><h3>Quick trade check</h3>
+        <div class="field"><label for="proGive">You give</label><select id="proGive"${isP ? "" : " disabled"}>${team.map(p => `<option value="${esc(p.id)}"${G && p.id === G.id ? " selected" : ""}>${esc(p.name)} (${p.pos})</option>`).join("")}</select></div>
+        <div class="field"><label for="proGet">You get</label><input id="proGet" type="search" list="playerList" autocomplete="off" placeholder="Type any player" value="${R ? esc(playerLabel(R)) : ""}"${isP ? "" : " disabled"}></div>
+        ${isP ? check || `<p class="muted" style="margin:0">Pick who you'd get back to see who wins.</p>` : lockStrip("Check any trade against your roster with Pro.")}
+      </div>
+    </div></section>`;
+}
+
 function renderPro() {
   if (sb && !account.ready) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; return; }
   if (signedIn() && !account.loaded) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; return; }
@@ -3212,17 +3308,21 @@ function renderPro() {
       <span class="pro-badge big">PRO</span>
       <h1>Sports Mattress Pro</h1>
       <p>Your whole fantasy team, every stat that matters, our sports betting picks and preseason draft kits. ${isP ? "You're Pro. Thanks for the support!" : "One upgrade unlocks all of it."}</p>
-      ${isP ? `<div class="row-actions"><a class="btn" href="#sports-betting">Today's betting picks</a>${pro.sub ? `<button type="button" class="btn ghost" data-action="proPortal">Manage subscription</button>` : ""}</div>` : ""}
+      ${isP && pro.sub ? `<div class="row-actions"><button type="button" class="btn ghost" data-action="proPortal">Manage subscription</button></div>` : ""}
+      ${hubNav()}
     </section>
     ${pro.checking ? `<div class="panel panel-pad off-note">Finishing your upgrade…</div>` : ""}
     ${isP ? "" : proPlans()}
-    <section class="section">
+    ${hubBetting(isP)}
+    <section class="section hub-sec" id="hub-team">
       <div class="section-head"><h2>${esc(teamName)}</h2><span class="muted">${ordered.length ? `Week ${D.week} · ${esc(fmtLabel())}${isP ? "" : ` · preview: ${Math.min(FREE, ordered.length)} of ${ordered.length} players`}` : ""}</span></div>
       ${example ? `<div class="panel panel-pad link-cta"><span><b>This is an example team.</b> <span class="muted">Link your fantasy team (Sleeper, ESPN, Yahoo or paste) and this page fills in with your players.</span></span><a class="btn small primary" href="#my-team">Link your team</a></div>` : ""}
       ${r.cloud && account.teams.length > 1 ? `<div class="field" style="max-width:320px;margin-bottom:10px"><label for="teamPick">Team</label><select id="teamPick">${account.teams.map(x => `<option value="${x.id}"${r.team && x.id === r.team.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>` : ""}
       ${isP ? summary : ""}
       <div class="pcards">${cards}</div>
     </section>
+    ${hubStartSit(isP, lineup, bench)}
+    ${hubTrade(isP, ordered.map(x => x.p))}
     ${isP ? "" : `<div id="proBuy2">${proPlans("compact")}</div>`}`;
   cleanLinks($("#page"));
 }
@@ -3230,6 +3330,12 @@ Object.assign(ACTIONS, {
   proBuy: el => proBuy(el.dataset.plan),
   proPortal: () => proPortal(),
   proScroll: () => { const t = document.querySelector(".pro-offer"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); },
+  proJump: el => { const t = document.getElementById(el.dataset.to); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); },
+  hubPick: el => {
+    const p = byId.get(el.dataset.id); if (!p || (hub.a && hub.a.id === p.id) || (hub.b && hub.b.id === p.id)) return;
+    hub.turn = !hub.turn; if (hub.turn) hub.b = p; else hub.a = p; render();
+  },
+  hubTradeFull: () => { if (!hub.give || !hub.get) return; store.set("tsm-trade", { give: [hub.give.id], get: [hub.get.id] }); navigate("trade"); render(); },
 });
 
 // ---------------------------------------------------------------- Gambling: reverse line movement (RLM)

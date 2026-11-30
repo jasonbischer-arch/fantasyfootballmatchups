@@ -74,7 +74,16 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
 ## Sports Mattress Pro (paywall)
 
 - **Plans:** $10/month or $90/year, via **Stripe Checkout**. Perks: sports betting picks, the Pro team dashboard, preseason draft kits, no ads.
-- **`/pro/`:** the Pro team dashboard for the linked team (My Team / Sleeper / ESPN / Yahoo / paste). Each player gets a
+- **`/pro/` is the all-in-one Pro hub**, with a section bar (Sports betting · Your team · Start / Sit · Trade):
+  - *Sports betting:* last 10, all-time record and today's picks.
+  - *Your team:* the player cards below.
+  - *Start / Sit:* preloaded with the team's closest lineup call (weakest flex starter vs best bench player); tap
+    teammates or type any two players.
+  - *Trade:* sell-high and don't-sell-low tips for the roster (from the Trade Analyzer's timing model) and a quick
+    one-for-one trade check that opens in the full Trade Analyzer.
+  - Without Pro every section is a glimpse: picks blurred, the start/sit verdict without its reasons, one sell-high
+    tip, 2 of the player cards, with "Unlock with Pro" on each.
+- **Player cards:** the Pro team dashboard for the linked team (My Team / Sleeper / ESPN / Yahoo / paste). Each player gets a
   start/sit call and projection, this week's and next week's matchup (rank vs position), form (hot/cold), team total,
   snap share, target/air yards/rush share with last-3 trends and red-zone chances; plus a team summary. Without Pro it
   shows 2 players and locks the rest behind the plans.
