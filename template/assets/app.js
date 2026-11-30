@@ -2373,7 +2373,7 @@ function replRank(pos) {
 function clearSettingsCaches() { replCache.clear(); }
 
 // ---------------------------------------------------------------- auth pages
-function authShell(title, lede, body, foot) {
+function authShell(title, lede, body, foot, withPro) {
   return `<section class="auth-wrap"><div class="panel auth-card">
     <div class="eyebrow">The Sports Mattress</div><h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ""}
     ${body}${foot ? `<div class="auth-foot">${foot}</div>` : ""}</div>
@@ -2381,7 +2381,12 @@ function authShell(title, lede, body, foot) {
       <li><b>Save your teams</b> for every league and get the best lineup each week.</li>
       <li><b>Save trades</b> from the Trade Analyzer and come back to them.</li>
       <li><b>Watchlist</b> players and see their matchups on the home page.</li>
-      <li><b>Your settings everywhere</b>: scoring format and league size on any device.</li></ul></aside></section>`;
+      <li><b>Your settings everywhere</b>: scoring format and league size on any device.</li>
+      <li><b>5 free looks</b> at today's Sports Betting picks.</li></ul>
+      ${withPro ? `<div class="auth-pro"><h2><span class="pro-badge">PRO</span> Pro account perks</h2><ul>
+        ${PRO_PERKS.map(([t, d]) => `<li><b>${esc(t)}</b>: ${esc(d.charAt(0).toLowerCase() + d.slice(1))}</li>`).join("")}</ul>
+        <p class="auth-pro-price">$10/month or $90/year · cancel anytime</p>
+        <a class="btn small auth-pro-btn" href="#pro">See Pro</a></div>` : ""}</aside></section>`;
 }
 const noAuth = () => `<p class="auth-msg bad">Accounts aren't available right now. Please try again later.</p>`;
 function renderLogin() {
@@ -2393,7 +2398,7 @@ function renderLogin() {
       <p class="auth-msg" id="authMsg" role="alert"></p>
       <button type="submit" class="btn primary wide">Log in</button>
       <a class="auth-link" href="#forgot">Forgot your password?</a></form>` : noAuth(),
-    `New here? <a href="#signup">Create a free account</a>`);
+    `New here? <a href="#signup">Create a free account</a>`, true);
 }
 function renderSignup() {
   if (signedIn()) { navigate("account"); return; }
@@ -2405,7 +2410,7 @@ function renderSignup() {
       <p class="auth-msg" id="authMsg" role="alert"></p>
       <button type="submit" class="btn primary wide">Create account</button>
       <p class="muted" style="margin:0;font-size:12px">By creating an account you agree to the <a href="#terms">Terms of Use</a> and <a href="#privacy">Privacy</a> policy.</p></form>` : noAuth(),
-    `Already have an account? <a href="#login">Log in</a>`);
+    `Already have an account? <a href="#login">Log in</a>`, true);
 }
 function renderForgot() {
   $("#page").innerHTML = authShell("Reset your password", "Enter your email and we'll send you a link to set a new password.",
