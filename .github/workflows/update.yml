@@ -6,7 +6,7 @@ on:
   schedule:
     - cron: "0 9 * * *"    # 5am EDT
     - cron: "0 10 * * *"   # 5am EST
-    # New blog posts get their pages and sitemap entries: every 3 hours.
+    # Every 3 hours: new forum threads, Sports Betting results, injury updates (reusing downloads under 6 hours old).
     - cron: "17 */3 * * *"
   workflow_dispatch:
     inputs:
@@ -65,6 +65,9 @@ jobs:
           key: nflverse-${{ github.run_id }}
           restore-keys: nflverse-
       - name: Build charts
+        env:
+          # Daily 5am runs and manual runs download everything fresh; the 3-hourly runs reuse recent downloads.
+          FRESH: ${{ (github.event.schedule == '0 9 * * *' || github.event.schedule == '0 10 * * *' || github.event_name == 'workflow_dispatch') && '1' || '0' }}
         run: python build.py ${{ github.event.inputs.week && format('--week {0}', github.event.inputs.week) || '' }}
       - name: Report stale data sources
         id: report
@@ -86,6 +89,37 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
+  # Tell IndexNow search engines (Bing, and through it DuckDuckGo, Yahoo and ChatGPT search; also Yandex, Seznam,
+  # Naver) about every page, once a day after the 5am update is live. New forum posts are also submitted by the
+  # marketing agent the moment it publishes them.
+  indexnow:
+    needs: [when, deploy]
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule != '17 */3 * * *')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Submit the sitemap's pages
+        run: |
+          python3 - <<'PY'
+          import json, re, time, urllib.request
+          src = open("build.py").read()
+          key = re.search(r'INDEXNOW_KEY = "([0-9a-f]+)"', src).group(1)
+          site = re.search(r'SITE_URL = "([^"]+)"', src).group(1)
+          host = re.sub(r"^https?://|/$", "", site)
+          req = urllib.request.Request(site + "sitemap.xml", headers={"User-Agent": "sportsmattress-indexnow"})
+          urls = re.findall(r"<loc>([^<]+)</loc>", urllib.request.urlopen(req, timeout=30).read().decode())
+          body = json.dumps({"host": host, "key": key, "keyLocation": f"{site}{key}.txt", "urlList": urls[:10000]}).encode()
+          for attempt in range(3):
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request("https://api.indexnow.org/indexnow", data=body, method="POST",
+                                             headers={"Content-Type": "application/json; charset=utf-8"}), timeout=30)
+                  print(f"IndexNow accepted {len(urls)} URLs (HTTP {r.status})"); break
+              except urllib.error.HTTPError as e:
+                  print(f"IndexNow HTTP {e.code}: {e.read()[:200]!r}")
+                  if e.code in (400, 403, 422): break      # bad request or key not live yet; try again tomorrow
+                  time.sleep(20)
+          PY
+
   # Free Supabase projects pause after a week without activity; a tiny daily read keeps accounts working.
   keepalive:
     if: github.event_name == 'schedule'
@@ -96,7 +130,7 @@ jobs:
         run: |
           read -r url key < <(python3 -c "import re; s=open('build.py').read(); u=re.search(r'SUPABASE_URL = \"([^\"]+)\"', s).group(1); k=''.join(re.search(r'SUPABASE_ANON_KEY = \(\"([^\"]+)\"\s*\"([^\"]+)\"\)', s).groups()); print(u, k)")
           for i in 1 2 3; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" "$url/rest/v1/profiles?select=id&limit=1" -H "apikey: $key" -H "Authorization: Bearer $key")
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$url/rest/v1/posts?select=id&limit=1" -H "apikey: $key" -H "Authorization: Bearer $key")
             echo "Supabase responded $code"
             [ "$code" = "200" ] && exit 0
             sleep 20
