@@ -911,3 +911,14 @@ table.h2h tbody th { font: 600 13px/1.2 var(--body); color: var(--muted); backgr
 .auth-pro h2 { display: flex; align-items: center; gap: 8px; }
 .auth-pro-price { margin: 12px 0 10px; color: #f6c75f; font-weight: 700; font-size: 14px; }
 .auth-pro-btn { background: linear-gradient(90deg, #f6b26b, #ffd966 55%, #a9ca7a); color: #13202f; border: 0; }
+.pcard-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.msum { display: grid; gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2, #f3f5f9); }
+.msum .k { font: 700 11px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.msum-head { display: grid; gap: 4px; }
+.msum-opp { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.msum-rank { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.msum-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+.mstat { display: grid; gap: 2px; padding: 6px 8px; border-radius: 7px; color: var(--cell-ink, #13202f); }
+.mstat span { font: 700 10px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; opacity: .8; }
+.mstat b { font: 800 18px/1 var(--display); }
+.mstat small { font-size: 11px; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

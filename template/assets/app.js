@@ -3133,14 +3133,42 @@ function proCard(p, slot) {
       <small>${p.pos} · ${teamLogo(p.team, "sm")}${esc(p.team)} · ${esc(oppText(p))}</small></div>
       <div class="pcard-call"><span class="tag ${c.cls}">${esc(c.call)}</span><b>${unavailable(p) ? "—" : f1(pr.proj)}</b><small>proj pts</small></div></header>
     ${why ? `<p class="pcard-why">${esc(why)}</p>` : ""}
-    <div class="pcard-grid">
-      <div class="pm"><span class="k">This week</span>${d ? `<span>${p.away ? "@" : "vs"} ${teamLogo(p.opp, "sm")}<b>${esc(p.opp)}</b> ${rankChip(d.rank[f], `Rank vs ${p.pos}`)}</span><small>${esc(matchWord(d.rank[f]))} matchup · allows ${f1(d.fppg[f])} pts/g to ${p.pos}s</small>` : `<span class="muted">${esc(oppText(p))}</span>`}</div>
+    ${matchupSummary(p) || `<div class="msum"><span class="k">Matchup summary</span><span class="muted">${esc(oppText(p))}</span></div>`}
+    <div class="pcard-grid three">
       <div class="pm"><span class="k">Next week</span>${nx ? `<span>${nx.away ? "@" : "vs"} ${teamLogo(nx.opp, "sm")}<b>${esc(nx.opp)}</b> ${rankChip(nx.rank, `Rank vs ${p.pos}`)}</span><small>Week ${nx.w} · ${esc(matchWord(nx.rank))} matchup</small>` : `<span class="muted">—</span>`}</div>
       <div class="pm"><span class="k">Form</span><span><span class="tag ${form.cls}">${esc(form.label)}</span></span><small>${f1(pts(p.l3, f))} last 3 · ${f1(pts(p.ppg, f))} season</small></div>
       <div class="pm"><span class="k">Team total</span><span><b>${t.implied != null ? f1(t.implied) : "—"}</b></span><small>${t.total != null ? `O/U ${t.total}` : "No line yet"}</small></div>
     </div>
     <div class="pcard-usage">${usage.join("")}</div>
   </article>`;
+}
+let chartStops = null;
+function matchupRow(p) {
+  const block = D.positions && D.positions[p.pos];
+  return block ? block.rows.find(r => r.team === p.team && !r.bye) : null;
+}
+function matchupSummary(p) {
+  const f = state.fmt, r = matchupRow(p), d = defFor(p);
+  if (!r || !d) return "";
+  const block = D.positions[p.pos], key = p.pos + f;
+  if (!chartStops || chartStops.d !== D) chartStops = { d: D };
+  if (!chartStops[key]) {
+    const playing = block.rows.filter(x => !x.bye);
+    const st = { fppg: stops(playing.map(x => x.def.fppg[f])), pa: stops(playing.filter(x => x.def.pa).map(x => x.def.pa.pts[f])) };
+    block.columns.forEach(c => { st[c.key] = stops(playing.map(x => x.def.stats[c.key])); });
+    chartStops[key] = st;
+  }
+  const st = chartStops[key], def = r.def;
+  const cell = (label, v, stopsFor, dp, sub, mid) => `<div class="mstat" style="background:${scaleColor(v, ...stopsFor, mid)}"><span>${label}</span><b>${Number(v).toFixed(dp)}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
+  return `<div class="msum">
+    <div class="msum-head"><span class="k">Matchup summary</span>
+      <span class="msum-opp">${p.away ? "@" : "vs"} ${teamLogo(p.opp, "sm")}<b>${esc(D.teams[p.opp] ? D.teams[p.opp].name : p.opp)}</b> defense</span>
+      <span class="msum-rank">${rankChip(d.rank[f], `Rank vs ${p.pos}`)} <span>Rank ${d.rank[f]} of 32 vs ${p.pos}s · ${esc(matchWord(d.rank[f]))} matchup</span></span></div>
+    <div class="msum-stats">
+      ${cell("FPPG allowed", def.fppg[f], st.fppg, 1)}
+      ${block.columns.map(c => cell(c.label, def.stats[c.key], st[c.key], c.dp, "", YELLOW)).join("")}
+      ${def.pa ? cell(`PA Wk ${D.prevWeek}`, def.pa.pts[f], st.pa, 1, esc(def.pa.who)) : ""}
+    </div></div>`;
 }
 function lockedCard(p) {
   return `<article class="panel pcard locked-card" aria-label="Locked: upgrade to Pro">
