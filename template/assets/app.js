@@ -2510,7 +2510,7 @@ function renderAccount() {
         <div class="section-head"><h2>Sports Mattress Pro</h2></div>
         <div class="panel panel-pad pro-acct">${isPro()
           ? `<span class="pro-badge">PRO</span><div><b>You're Pro</b><small class="muted">${esc(proStatusLine())}</small></div>${pro.sub ? `<button type="button" class="btn small" data-action="proPortal">Manage or cancel</button>` : ""}`
-          : `<div><b>Free account</b><small class="muted">Upgrade for sports betting picks, your Pro team dashboard and no ads.</small></div><a class="btn small primary" href="#pro">See Pro</a>`}</div>
+          : `<div><b>Free account</b><small class="muted">Upgrade for sports betting picks, your Pro team dashboard, preseason draft kits and no ads.</small></div><a class="btn small primary" href="#pro">See Pro</a>`}</div>
         <div class="section-head"><h2>Connected accounts</h2></div>
         ${importBox("account")}
         <div class="section-head"><h2>Account</h2></div>
@@ -3020,6 +3020,7 @@ const PRO_PLANS = {
 const PRO_PERKS = [
   ["Sports betting picks", "Our reverse line movement model for the NFL and college football, which hits about 60% of the time."],
   ["Your Pro team dashboard", "Link your fantasy team and get every stat that matters in one place: matchups, snap share, target share, hot and cold form, next week's matchup and a start/sit call for every player."],
+  ["Preseason draft kits", "Rankings, tiers, sleepers, busts and printable cheat sheets to win your draft before the season starts."],
   ["No advertisements", "A clean site, every page."],
 ];
 const pro = { config: undefined, sub: null, checking: false };
@@ -3210,7 +3211,7 @@ function renderPro() {
     <section class="pro-hero">
       <span class="pro-badge big">PRO</span>
       <h1>Sports Mattress Pro</h1>
-      <p>Your whole fantasy team, every stat that matters, and our sports betting picks. ${isP ? "You're Pro. Thanks for the support!" : "One upgrade unlocks all of it."}</p>
+      <p>Your whole fantasy team, every stat that matters, our sports betting picks and preseason draft kits. ${isP ? "You're Pro. Thanks for the support!" : "One upgrade unlocks all of it."}</p>
       ${isP ? `<div class="row-actions"><a class="btn" href="#sports-betting">Today's betting picks</a>${pro.sub ? `<button type="button" class="btn ghost" data-action="proPortal">Manage subscription</button>` : ""}</div>` : ""}
     </section>
     ${pro.checking ? `<div class="panel panel-pad off-note">Finishing your upgrade…</div>` : ""}

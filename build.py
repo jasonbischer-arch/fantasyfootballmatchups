@@ -1317,8 +1317,8 @@ def site_routes(data: dict) -> list[tuple]:
     routes += [
         ("pro", "Sports Mattress Pro: Betting Picks & Fantasy Team Dashboard · The Sports Mattress",
          "Upgrade to Pro: NFL and college football betting picks that hit about 60%, a dashboard for your fantasy team with "
-         "start/sit calls, matchups and usage for every player, and no ads. $10/month or $90/year.",
-         "Sports Mattress Pro", "Sports betting picks, your Pro team dashboard and no ads.", True),
+         "start/sit calls, matchups and usage for every player, preseason draft kits and no ads. $10/month or $90/year.",
+         "Sports Mattress Pro", "Sports betting picks, your Pro team dashboard, preseason draft kits and no ads.", True),
         ("sports-betting", "Reverse Line Movement Picks: NFL & College Football · The Sports Mattress",
          "A betting model based on reverse line movement for the NFL and college football. "
          "All-time record 1,088-724-51, about 60%. Free with an account.",

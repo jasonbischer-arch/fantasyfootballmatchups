@@ -104,7 +104,7 @@ async function priceFor(plan: string) {
   if (found.data?.length) return found.data[0].id as string;
   try { await stripe(`products/${PRODUCT_ID}`); } catch (e) {
     if ((e as { status?: number }).status !== 404) throw e;
-    await stripe("products", { id: PRODUCT_ID, name: "Sports Mattress Pro", description: "Sports betting picks, the Pro team dashboard, no ads." });
+    await stripe("products", { id: PRODUCT_ID, name: "Sports Mattress Pro", description: "Sports betting picks, the Pro team dashboard, preseason draft kits, no ads." });
   }
   const price = await stripe("prices", {
     product: PRODUCT_ID, currency: "usd", unit_amount: String(P.amount), "recurring[interval]": P.interval,

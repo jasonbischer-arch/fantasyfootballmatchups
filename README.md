@@ -73,7 +73,7 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
 
 ## Sports Mattress Pro (paywall)
 
-- **Plans:** $10/month or $90/year, via **Stripe Checkout**. Perks: sports betting picks, the Pro team dashboard, no ads.
+- **Plans:** $10/month or $90/year, via **Stripe Checkout**. Perks: sports betting picks, the Pro team dashboard, preseason draft kits, no ads.
 - **`/pro/`:** the Pro team dashboard for the linked team (My Team / Sleeper / ESPN / Yahoo / paste). Each player gets a
   start/sit call and projection, this week's and next week's matchup (rank vs position), form (hot/cold), team total,
   snap share, target/air yards/rush share with last-3 trends and red-zone chances; plus a team summary. Without Pro it
