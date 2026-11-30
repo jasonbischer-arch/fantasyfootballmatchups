@@ -96,7 +96,7 @@ jobs:
         run: |
           read -r url key < <(python3 -c "import re; s=open('build.py').read(); u=re.search(r'SUPABASE_URL = \"([^\"]+)\"', s).group(1); k=''.join(re.search(r'SUPABASE_ANON_KEY = \(\"([^\"]+)\"\s*\"([^\"]+)\"\)', s).groups()); print(u, k)")
           for i in 1 2 3; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" "$url/rest/v1/profiles?select=id&limit=1" -H "apikey: $key" -H "Authorization: Bearer $key")
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$url/rest/v1/posts?select=id&limit=1" -H "apikey: $key" -H "Authorization: Bearer $key")
             echo "Supabase responded $code"
             [ "$code" = "200" ] && exit 0
             sleep 20
