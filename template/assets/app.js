@@ -273,6 +273,7 @@ function route(scroll) {
   // Each visit to Sports Betting is a fresh look (free accounts get 5 views).
   if (state.page === "sports-betting" && route.last !== "sports-betting") { bet.access = undefined; bet.games = null; }
   route.last = state.page;
+  if (["post", "write", "moderate"].includes(state.page)) loadMd();
   const navPage = { post: "forum", write: "forum", moderate: "forum" }[state.page] || state.page;
   document.querySelectorAll("#nav a").forEach(a => {
     if (a.dataset.page === navPage) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -2641,15 +2642,26 @@ function postPath(slug) { return CLEAN ? `/forum/${slug}/` : "#forum"; }
 // Markdown -> safe HTML. Raw HTML is escaped; DOMPurify removes anything unsafe that's left.
 // Links in members' posts get rel="ugc nofollow" (what search engines ask for user-written content).
 function mdToHtml(md, ugc) {
-  if (!window.marked || !window.DOMPurify) return `<p>${esc(md || "")}</p>`;
+  if (!window.marked || !window.DOMPurify) { loadMd(); return `<p>${esc(md || "")}</p>`; }
   const html = window.marked.parse(String(md || "").replace(/&/g, "&amp;").replace(/</g, "&lt;"), { gfm: true, breaks: true });
   const clean = window.DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
   return ugc ? clean.replace(/rel="noopener"/g, 'rel="noopener ugc nofollow"') : clean;
 }
-if (window.DOMPurify) window.DOMPurify.addHook("afterSanitizeAttributes", n => {
-  if (n.tagName === "A" && /^https?:/i.test(n.getAttribute("href") || "")) { n.setAttribute("target", "_blank"); n.setAttribute("rel", "noopener"); }
-  if (n.tagName === "IMG") { n.setAttribute("loading", "lazy"); if (!n.getAttribute("alt")) n.setAttribute("alt", ""); }
-});
+// marked + DOMPurify are only needed for forum threads, replies and the editor, so they load on demand.
+let mdLoading = null;
+function loadMd() {
+  if (window.marked && window.DOMPurify) return Promise.resolve();
+  if (mdLoading) return mdLoading;
+  const add = src => new Promise((ok, no) => { const el = document.createElement("script"); el.src = BASE + src; el.onload = ok; el.onerror = no; document.head.appendChild(el); });
+  mdLoading = Promise.all([add("assets/vendor/marked-18.2.0.js"), add("assets/vendor/purify-3.4.17.js")]).then(() => {
+    window.DOMPurify.addHook("afterSanitizeAttributes", n => {
+      if (n.tagName === "A" && /^https?:/i.test(n.getAttribute("href") || "")) { n.setAttribute("target", "_blank"); n.setAttribute("rel", "noopener"); }
+      if (n.tagName === "IMG") { n.setAttribute("loading", "lazy"); if (!n.getAttribute("alt")) n.setAttribute("alt", ""); }
+    });
+    if (["post", "write", "moderate"].includes(state.page)) render();
+  }).catch(() => { mdLoading = null; });
+  return mdLoading;
+}
 const isStaff = p => !p.author_name || p.author_name === "The Sports Mattress";
 
 // Supabase reads that the page waits on give up after a few seconds (then the built copy is used).
@@ -3190,13 +3202,18 @@ function lockedCard(p) {
   return `<article class="panel pcard locked-card" aria-label="Locked: upgrade to Pro">
     <header class="pcard-head">${avatar(p)}<div class="meta"><span><b>${esc(p.name)}</b></span><small>${p.pos} · ${esc(p.team)}</small></div>
       <div class="pcard-call"><span class="tag mid">???</span><b>••</b><small>proj pts</small></div></header>
-    <div class="pcard-blur" aria-hidden="true"><div class="pcard-grid"><div class="pm"><span class="k">This week</span><span>vs ●●● 12</span></div><div class="pm"><span class="k">Next week</span><span>@ ●●● 27</span></div>
+    <div class="pcard-blur" aria-hidden="true" inert><div class="pcard-grid"><div class="pm"><span class="k">This week</span><span>vs ●●● 12</span></div><div class="pm"><span class="k">Next week</span><span>@ ●●● 27</span></div>
       <div class="pm"><span class="k">Form</span><span>Hot</span></div><div class="pm"><span class="k">Team total</span><span>24.5</span></div></div></div>
     <div class="lock-over"><span aria-hidden="true">🔒</span><b>Pro only</b><button type="button" class="btn small primary" data-action="proScroll">Unlock</button></div>
   </article>`;
 }
 // ---- Pro hub: betting, team, start/sit and trade in one page. Non-Pro visitors get a working glimpse of each.
 const hub = { a: null, b: null, give: null, get: null };
+// Blurred previews: same look, but links and buttons become plain text so keyboards and screen readers skip them.
+function blurHtml(html) {
+  return html.replace(/<a\b[^>]*>/g, "<span>").replace(/<\/a>/g, "</span>").replace(/<button\b[^>]*>/g, "<span>").replace(/<\/button>/g, "</span>")
+    .replace(/<(input|select)\b[^>]*>/g, "").replace(/<\/select>/g, "");
+}
 function lockStrip(text) {
   return `<div class="hub-lock"><span aria-hidden="true">🔒</span><span>${text}</span><button type="button" class="btn small primary" data-action="proScroll">Unlock with Pro</button></div>`;
 }
@@ -3221,7 +3238,7 @@ function hubBetting(isP) {
         ${isP
           ? (plays.length ? `<ul class="hub-plays">${plays.map(({ g, e }) => `<li><span class="tag mid">${esc(g.league)}</span><b>${esc(e.pick)}</b><small>${esc(g.away)} @ ${esc(g.home)} · ${esc(kickTxt(g.kickoff))}</small></li>`).join("")}</ul>`
             : `<p class="muted hub-empty">No plays yet today. We run the model about an hour before kickoff.</p>`)
-          : `<ul class="hub-plays blurred" aria-hidden="true">${fake.map(([lg, t, pick]) => `<li><span class="tag mid">${lg}</span><b>${pick}</b><small>•••••• @ •••••• · ${t}</small></li>`).join("")}</ul>${lockStrip("Today's picks are for Pro members.")}`}
+          : `<ul class="hub-plays blurred" aria-hidden="true" inert>${fake.map(([lg, t, pick]) => `<li><span class="tag mid">${lg}</span><b>${pick}</b><small>•••••• @ •••••• · ${t}</small></li>`).join("")}</ul>${lockStrip("Today's picks are for Pro members.")}`}
       </div>
     </div></section>`;
 }
@@ -3327,7 +3344,7 @@ function hubStartSit(isP, lineup, bench) {
       ${team.length ? `<div class="roster-chips"><span class="muted">${isP ? "Tap two from your team:" : "Your team:"}</span>${chips}</div>` : ""}
       ${v ? `<div class="verdict ${v.cls}"><p class="call">${esc(v.call)}</p><p class="margin">${esc(v.margin)}</p>
         ${isP ? (v.reasons.length ? `<ul>${v.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : "") : ""}</div>` : ""}
-      ${v ? (isP ? compare + calls : `<div class="blurred" aria-hidden="true">${compare}</div>${lockStrip("See the win chance, floor and ceiling, weather, usage and every close call on your roster with Pro.")}`) : ""}
+      ${v ? (isP ? compare + calls : `<div class="blurred" aria-hidden="true" inert>${blurHtml(compare)}</div>${lockStrip("See the win chance, floor and ceiling, weather, usage and every close call on your roster with Pro.")}`) : ""}
     </div></section>`;
 }
 
@@ -3409,12 +3426,12 @@ function hubTrade(isP, team, lineup, slots) {
           ${getChips ? `<div class="roster-chips" style="margin-top:6px">${getChips}</div>` : ""}</div>
         ${isP ? check || `<p class="muted" style="margin:0">Add who you'd get back to see the verdict and what it does to your lineup.</p>`
           : `${lockStrip("Build multi-player trades and see your lineup before and after with Pro.")}`}
-        ${isP ? targets : need ? `<div class="blurred" aria-hidden="true">${targets}</div>` : ""}
+        ${isP ? targets : need ? `<div class="blurred" aria-hidden="true" inert>${blurHtml(targets)}</div>` : ""}
       </div>
       <div class="panel panel-pad"><h3>Sell high</h3>${showSells.length ? `<ul class="hub-tips">${showSells.map(tip).join("")}</ul>` : `<p class="muted">Nobody on your team is at a peak right now.</p>`}
         ${!isP && sells.length > 1 ? lockStrip(`${sells.length - 1} more sell-high tip${sells.length - 1 === 1 ? "" : "s"} for your team.`) : ""}
         <h3>Don't sell low</h3>${isP ? (holds.length ? `<ul class="hub-tips">${holds.map(tip).join("")}</ul>` : `<p class="muted">No one on your team is undervalued right now.</p>`)
-          : `<ul class="hub-tips blurred" aria-hidden="true"><li><b>••••• •••••</b><span>scoring just •.• over his last 3; a soft stretch is coming.</span></li></ul>`}</div>
+          : `<ul class="hub-tips blurred" aria-hidden="true" inert><li><b>••••• •••••</b><span>scoring just •.• over his last 3; a soft stretch is coming.</span></li></ul>`}</div>
     </div></section>`;
 }
 

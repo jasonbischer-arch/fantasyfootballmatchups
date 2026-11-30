@@ -21,6 +21,7 @@ import argparse
 import csv
 import datetime as dt
 import json
+import os
 import shutil
 import sys
 import urllib.request
@@ -1463,12 +1464,34 @@ def render_html(downloads: bool, build_id: str, clean: bool = False, base: str =
                     + '<p class="loading">Loading this week\'s data…</p>' + (f'<ul class="seo-links">{links}</ul>' if links else "")
                     + "<noscript><p>The Sports Mattress needs JavaScript to show its charts and tools.</p></noscript></div>")
     html = html.replace("<!--__FALLBACK__-->", fallback)
-    html = html.replace("__BUILD__", build_id).replace("__SITE_URL__", SITE_URL).replace("__BASE__", base)
+    html = html.replace("__BUILD__", build_id).replace("__SITE_URL__", SITE_URL).replace("__BASE__", base).replace("__SB_ORIGIN__", SUPABASE_URL)
     html = html.replace("/*__SUPABASE__*/null", json.dumps({"url": SUPABASE_URL, "key": SUPABASE_ANON_KEY, "site": SITE_URL}))
     html = html.replace("/*__CLEAN__*/false", "true" if clean else "false")
     html = html.replace("/*__TITLES__*/null", json.dumps({r[0]: r[1] for r in (routes or []) if "/" not in r[0]}).replace("</", "<\\/"))
     html = html.replace("<!--__GTM_HEAD__-->", (gtm_head() + "\n" + adsense_head()) if clean else "").replace("<!--__GTM_BODY__-->", gtm_body() if clean else "")
     return html.replace("/*__DOWNLOADS__*/true", "true" if downloads else "false")
+
+
+ESBUILD = "esbuild@0.24.0"
+
+
+def minify_assets() -> None:
+    """Minify app.js and app.css in site/ with esbuild (via npx). If it isn't available, the readable files ship."""
+    import subprocess
+    npx = shutil.which("npx")
+    if not npx or os.environ.get("MINIFY") == "0":
+        print("  minify: skipped (npx not found)" if not npx else "  minify: skipped (MINIFY=0)", file=sys.stderr)
+        return
+    for name in ("app.js", "app.css"):
+        f = OUT / "assets" / name
+        before = f.stat().st_size
+        try:
+            subprocess.run([npx, "--yes", ESBUILD, str(f), "--minify", "--legal-comments=none", "--log-level=error",
+                            f"--outfile={f}", "--allow-overwrite"], check=True, timeout=180)
+            print(f"  minify: {name} {before // 1024} KB -> {f.stat().st_size // 1024} KB", file=sys.stderr)
+        except Exception as e:
+            shutil.copy(ROOT / "template" / "assets" / name, f)
+            print(f"  minify: {name} failed ({e}); shipping it unminified", file=sys.stderr)
 
 
 def write_ico(png_path: Path, ico_path: Path) -> None:
@@ -1485,6 +1508,7 @@ def write_site(data: dict, preview: Path | None) -> None:
     payload = json.dumps(data, separators=(",", ":"))
     (OUT / "data.json").write_text(payload)
     shutil.copytree(ROOT / "template" / "assets", OUT / "assets", dirs_exist_ok=True)
+    minify_assets()
     routes = site_routes(data)
     for r in routes:
         page = '<!doctype html>\n<html lang="en">\n' + render_html(True, build_id, clean=True, base="/", route=r, routes=routes) + "\n</html>\n"

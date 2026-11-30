@@ -1,6 +1,8 @@
 <title>__TITLE__</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <!--__GTM_HEAD__-->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="__DESC__">
@@ -24,6 +26,7 @@
 <link rel="apple-touch-icon" href="__BASE__assets/icon-180.png">
 <link rel="manifest" href="__BASE__site.webmanifest">
 <link rel="alternate" type="application/rss+xml" title="The Sports Mattress forum" href="__SITE_URL__forum/feed.xml">
+<link rel="preconnect" href="__SB_ORIGIN__" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Figtree:wght@400;500;600;700;800&display=swap">
@@ -134,6 +137,4 @@
 
 <script>window.TSM_DOWNLOADS = /*__DOWNLOADS__*/true; window.TSM_BUILD = "__BUILD__"; window.TSM_SB = /*__SUPABASE__*/null; window.TSM_CLEAN = /*__CLEAN__*/false; window.TSM_TITLES = /*__TITLES__*/null; window.TSM_BASE = "__BASE__";</script>
 <script defer src="__BASE__assets/vendor/supabase-2.119.0.js"></script>
-<script defer src="__BASE__assets/vendor/marked-18.2.0.js"></script>
-<script defer src="__BASE__assets/vendor/purify-3.4.17.js"></script>
 <script defer src="__BASE__assets/app.js?v=__BUILD__"></script>

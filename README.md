@@ -158,6 +158,18 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
   the new season automatically once its first games are final. To preview it: `python build.py --season 2025`.
 - **Supabase keep-alive:** each scheduled run makes one small read from the database so the free project never pauses.
 
+## Security and performance
+
+- **Database:** row level security on every table; signed-out visitors can only read published forum content and call
+  the public record functions (`rlm_results`, `rlm_recent`) and the newsletter `subscribe`/`unsubscribe`. Unused table
+  privileges (truncate, trigger, references, and every write for `anon`) are revoked; server-only tables (`admins`,
+  `stripe_settings`, `subscribers`, `marketing_tokens`) have no API access; internal functions are signed-in only, and
+  trigger functions aren't callable at all. One RLS policy per role and action.
+- **Pages:** a Content Security Policy meta tag (`object-src 'none'; base-uri 'self'; form-action 'self'`) and a
+  referrer policy; everything user-written is escaped or run through DOMPurify; members' links are `ugc nofollow`.
+- **Speed:** `build.py` minifies `app.js` and `app.css` with esbuild (via `npx`, skipped with `MINIFY=0` or if npx
+  is missing); Markdown and DOMPurify load only on forum threads and the editor; Supabase is preconnected.
+
 ## Run it locally
 
 ```bash
