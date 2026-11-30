@@ -95,6 +95,14 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
   webhook (secret kept in `public.stripe_settings`, server-only), the customer portal and the product/prices itself.
   See `docs/stripe-setup.md`.
 
+## Ads (Google AdSense)
+
+- Every page's `<head>` has the AdSense script (`ADSENSE_CLIENT` in `build.py`), the `google-adsense-account` meta tag,
+  and the site serves `/ads.txt`, so the site can be verified any of the three ways.
+- Ad requests start **paused** on each page; `adsDecide()` in `app.js` resumes them once the visitor is known not to be
+  Pro (signed out, or a free account). Pro members never get ads. Consent Mode keeps ad storage denied, so Google serves
+  non-personalized ads. Ads appear only after AdSense approval and turning on Auto ads or adding ad units.
+
 ## Forum
 
 - **Forum** (`/forum/`, old `/blog/` and `/news/` addresses redirect): threads are **Articles**, **Stats** or **Advice**

@@ -301,7 +301,7 @@ function showCookieBanner() {
   const el = document.createElement("section");
   el.id = "cookieBanner"; el.className = "cookie"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Cookie choices");
   el.innerHTML = `<div class="cookie-inner">
-      <p><strong>Cookies.</strong> We use analytics cookies to count visits and see which tools people use. No ads, and we never see what you type. <a href="${CLEAN ? "/privacy/" : "#privacy"}">Privacy</a></p>
+      <p><strong>Cookies.</strong> We use analytics cookies to count visits and see which tools people use. Free pages show ads from Google; Pro members never see ads. We never see what you type. <a href="${CLEAN ? "/privacy/" : "#privacy"}">Privacy</a></p>
       <div class="cookie-actions"><button type="button" class="btn" data-consent="0">Reject</button><button type="button" class="btn primary" data-consent="1">Accept</button></div>
     </div>`;
   document.body.appendChild(el);
@@ -1721,7 +1721,8 @@ function renderPrivacy() {
       <p>With an account we save your Sleeper username and the imported rosters (with their league IDs) so they stay in sync. Pasted rosters are matched in your browser and aren't sent anywhere.</p>`],
     ["Deleting your data", `<p>Delete your account any time from <a href="#account">Your Account</a>. That permanently removes your login and everything saved to it.</p>`],
     ["Emails", `<p>We only email you for account tasks you start, like confirming your address or resetting your password. No newsletters or marketing.</p>`],
-    ["Analytics", `<p>We use Google Analytics, through Google Tag Manager, to count visits and see which pages and tools people use. It uses cookies and collects standard information such as pages viewed, approximate location, device and browser. We don't send it your email, roster or anything you type. Analytics cookies are only used if you allow them: visitors in the EU, UK and Switzerland are asked first, and anyone can accept or reject them in <button type="button" class="link-btn" data-cookie-settings>cookie settings</button> (also linked at the bottom of every page). You can also use Google's <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">opt-out add-on</a>. We never use advertising cookies.</p>`],
+    ["Analytics", `<p>We use Google Analytics, through Google Tag Manager, to count visits and see which pages and tools people use. It uses cookies and collects standard information such as pages viewed, approximate location, device and browser. We don't send it your email, roster or anything you type. Analytics cookies are only used if you allow them: visitors in the EU, UK and Switzerland are asked first, and anyone can accept or reject them in <button type="button" class="link-btn" data-cookie-settings>cookie settings</button> (also linked at the bottom of every page). You can also use Google's <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">opt-out add-on</a>.</p>`],
+    ["Advertising", `<p>Visitors and free accounts may see ads served by Google AdSense. Google and its partners use cookies to serve ads based on your visits to this and other websites. We ask Google for non-personalized ads, which still use cookies for things like frequency capping and fraud prevention. Learn more, or turn off personalized ads, in <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener">Google's ad settings and policies</a>. <strong>Sports Mattress Pro members don't see ads.</strong></p>`],
     ["What we don't collect", `<p>No payment details and no advertising trackers. We don't sell your information.</p>`],
     ["Other services", `<p>To show the site, your browser loads fonts from Google Fonts, player photos from NFL.com and team logos from ESPN. Those services receive standard request information (like your IP address) under their own privacy policies. The site is hosted on GitHub Pages.</p>`],
     ["Contact", `<p>Questions about your data, or want it removed? Email <a href="mailto:${CONTACT}">${CONTACT}</a>.</p>`],
@@ -1808,9 +1809,16 @@ async function loadCloud() {
 
 // Pages that ask people to log in (Gambling) remember themselves so login/sign-up comes back to them.
 function takeReturn() { const r = store.get("tsm-return", null); store.set("tsm-return", null); return r; }
+// Ads (Google AdSense) start paused on every page. Resume them once we know the visitor isn't Pro.
+let adsResumed = false;
+function adsDecide() {
+  if (adsResumed || isPro()) return;
+  adsResumed = true;
+  (window.adsbygoogle = window.adsbygoogle || []).pauseAdRequests = 0;
+}
 function initAuth() {
   renderAcct();
-  if (!sb) return;
+  if (!sb) { adsDecide(); return; }
   if (AUTH_LANDING && AUTH_LANDING.error) {
     toast(/expired|invalid/i.test(AUTH_LANDING.error) ? "That email link has expired. Log in, or request a new link." : AUTH_LANDING.error, "bad");
   } else if (AUTH_LANDING && AUTH_LANDING.type === "signup") {
@@ -1824,13 +1832,14 @@ function initAuth() {
     if (event === "PASSWORD_RECOVERY") { account.recovery = true; navigate("reset"); }
     if (account.user && account.user.id !== was) {
       // Defer database calls out of the auth callback, as Supabase recommends.
-      setTimeout(() => loadCloud().then(() => { renderAcct(); render(); }), 0);
+      setTimeout(() => loadCloud().then(() => { renderAcct(); render(); adsDecide(); }), 0);
     } else if (!account.user && was) {
       Object.assign(account, { profile: null, teams: [], activeTeamId: null, trades: [], watch: new Set(), loaded: false, isAdmin: false, pro: false }); pro.sub = null;
       clearSettingsCaches(); renderAcct(); render();
     }
     renderAcct();
     if (firstCheck && !account.user && ["account", "write", "moderate", "sports-betting", "pro"].includes(state.page)) render();
+    if (firstCheck && !account.user) adsDecide();
   });
 }
 

@@ -1358,6 +1358,20 @@ def site_routes(data: dict) -> list[tuple]:
     return routes
 
 
+# Google AdSense. Ad requests start paused on every page; app.js resumes them only for visitors who aren't Pro
+# (Pro is ad-free). ads.txt and the meta tag are Google's other ways to verify the site.
+ADSENSE_CLIENT = "ca-pub-7046815922612048"
+
+
+def adsense_head() -> str:
+    if not ADSENSE_CLIENT:
+        return ""
+    return (f'<meta name="google-adsense-account" content="{ADSENSE_CLIENT}">\n'
+            '<script>(window.adsbygoogle = window.adsbygoogle || []).pauseAdRequests = 1;</script>\n'
+            f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={ADSENSE_CLIENT}"\n'
+            '     crossorigin="anonymous"></script>')
+
+
 def gtm_head() -> str:
     if not GTM_ID:
         return ""
@@ -1453,7 +1467,7 @@ def render_html(downloads: bool, build_id: str, clean: bool = False, base: str =
     html = html.replace("/*__SUPABASE__*/null", json.dumps({"url": SUPABASE_URL, "key": SUPABASE_ANON_KEY, "site": SITE_URL}))
     html = html.replace("/*__CLEAN__*/false", "true" if clean else "false")
     html = html.replace("/*__TITLES__*/null", json.dumps({r[0]: r[1] for r in (routes or []) if "/" not in r[0]}).replace("</", "<\\/"))
-    html = html.replace("<!--__GTM_HEAD__-->", gtm_head() if clean else "").replace("<!--__GTM_BODY__-->", gtm_body() if clean else "")
+    html = html.replace("<!--__GTM_HEAD__-->", (gtm_head() + "\n" + adsense_head()) if clean else "").replace("<!--__GTM_BODY__-->", gtm_body() if clean else "")
     return html.replace("/*__DOWNLOADS__*/true", "true" if downloads else "false")
 
 
@@ -1479,6 +1493,8 @@ def write_site(data: dict, preview: Path | None) -> None:
         target.write_text(page)
     write_xlsx(data)
     write_feed(data.get("posts", []))
+    if ADSENSE_CLIENT:
+        (OUT / "ads.txt").write_text(f"google.com, {ADSENSE_CLIENT.replace('ca-pub-', 'pub-')}, DIRECT, f08c47fec0942fa0\n")
     write_ico(ROOT / "template" / "assets" / "icon-32.png", OUT / "favicon.ico")
     (OUT / "site.webmanifest").write_text(json.dumps({
         "name": "The Sports Mattress", "short_name": "Sports Mattress",
