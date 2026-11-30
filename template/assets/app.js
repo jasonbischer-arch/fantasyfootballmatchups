@@ -2713,17 +2713,23 @@ function renderBlog() {
   });
 }
 
+// Show the copy built into the page right away, then refresh from the database only if something changed
+// (or the reader is signed in, so their own Edit buttons and pending replies show).
 async function renderPost() {
   const slug = state.slug;
-  $("#page").innerHTML = `<p class="loading">Loading thread…</p>`;
-  let post = null;
+  const built = (D.posts || []).find(p => p.slug === slug) || null;
+  if (built) drawPost({ status: "published", ...built }); else $("#page").innerHTML = `<p class="loading">Loading thread…</p>`;
+  let fresh = null;
   if (sb) {
-    try { const { data } = await within(sb.from("posts").select("*").eq("slug", slug).maybeSingle()); post = data; }
-    catch (e) { /* fall back to the built copy below */ }
+    try { const { data } = await within(sb.from("posts").select("*").eq("slug", slug).maybeSingle()); fresh = data; }
+    catch (e) { /* keep the built copy */ }
   }
-  if (!post) post = (D.posts || []).find(p => p.slug === slug) || null;
   if (state.page !== "post" || state.slug !== slug) return;
-  if (!post) return renderNotFound();
+  if (fresh && (!built || signedIn() || fresh.updated_at !== built.updated_at || fresh.status !== "published" || fresh.reply_count !== built.reply_count)) return drawPost(fresh);
+  if (!fresh && !built) renderNotFound();
+}
+async function drawPost(post) {
+  const slug = post.slug;
   blog.current = post;
   document.title = `${post.title} · The Sports Mattress`;
   const url = SITE + `forum/${post.slug}/`;
