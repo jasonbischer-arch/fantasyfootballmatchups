@@ -962,3 +962,31 @@ table.h2h tbody th { font: 600 13px/1.2 var(--body); color: var(--muted); backgr
 .hub-trade-verdict.lose { border-left-color: #d64545; }
 .hub-trade-verdict b { font-size: 18px; }
 .hub-trade-verdict small { color: var(--muted); }
+
+/* Pro Start/Sit + Trade additions */
+.hub-win { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; font-weight: 700; font-size: 14px; }
+.hub-win small { grid-column: 1 / -1; font-weight: 500; color: var(--muted); }
+.hub-win-bar { height: 12px; border-radius: 999px; background: #d64545; overflow: hidden; }
+.hub-win-bar i { display: block; height: 100%; background: #2e9e63; }
+.hub-cmp th[scope="row"] { text-align: left; color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.hub-cmp td { text-align: center; }
+.hub-cmp td.edge { background: #d8f0e3; color: #1d5c3d; font-weight: 800; }
+.hub-calls h3, .hub-targets h3 { margin: 6px 0 8px; }
+.hub-calls ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hub-call { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 14px; }
+.hub-call:hover, .hub-call:focus-visible { border-color: var(--ink); }
+.hub-lbl { font: 700 12px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 6px; }
+.hub-impact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.hub-impact > div { display: grid; gap: 3px; padding: 8px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+.hub-impact .k { font: 700 10px/1.2 var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.hub-impact b.up { color: #2e9e63; }
+.hub-impact b.down { color: #d64545; }
+@media (max-width: 560px) { .hub-impact { grid-template-columns: 1fr; } }
+.hub-targets { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+@media (max-width: 560px) {
+  .hub-cmp { table-layout: fixed; width: 100%; }
+  .hub-cmp th, .hub-cmp td { padding: 7px 5px; font-size: 13px; }
+  .hub-cmp th[scope="row"] { white-space: normal; width: 34%; font-size: 12px; }
+  .hub-cmp thead th { font-size: 12px; overflow-wrap: anywhere; }
+}

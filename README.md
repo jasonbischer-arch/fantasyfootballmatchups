@@ -77,10 +77,14 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
 - **`/pro/` is the all-in-one Pro hub**, with a section bar (Sports betting · Your team · Start / Sit · Trade):
   - *Sports betting:* last 10, all-time record and today's picks.
   - *Your team:* the player cards below.
-  - *Start / Sit:* preloaded with the team's closest lineup call (weakest flex starter vs best bench player); tap
-    teammates or type any two players.
-  - *Trade:* sell-high and don't-sell-low tips for the roster (from the Trade Analyzer's timing model) and a quick
-    one-for-one trade check that opens in the full Trade Analyzer.
+  - *Start / Sit (Pro extras):* preloaded with the team's closest lineup call; adds a win chance (normal model of each
+    player's projection and weekly swing), floor/ceiling (20th/80th percentile weeks, matchup-adjusted), boom/bust
+    rates, weather, last-3 usage and next week's matchup side by side, and every close call on the roster (within
+    3 points) to load with one tap.
+  - *Trade (Pro extras):* multi-player builder from the roster, with the verdict plus lineup impact (this week's best
+    lineup and rest-of-season lineup per week, before → after), trade value and playoff points; sell-high and
+    don't-sell-low tips; and buy-low targets for the weakest starting spot, each with a suggested player to offer.
+    Opens in the full Trade Analyzer.
   - Without Pro every section is a glimpse: picks blurred, the start/sit verdict without its reasons, one sell-high
     tip, 2 of the player cards, with "Unlock with Pro" on each.
 - **Player cards:** the Pro team dashboard for the linked team (My Team / Sleeper / ESPN / Yahoo / paste). Each player gets a

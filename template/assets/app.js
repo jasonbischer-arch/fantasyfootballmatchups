@@ -431,10 +431,10 @@ function onInput(e) {
   if (t.id === "plTeam") { state.pl.team = t.value; state.pl.limit = 50; return render(); }
   if (t.id === "proA" || t.id === "proB" || t.id === "proGet") {
     const p = byLabel.get(t.value.trim().toLowerCase());
-    if (p) { hub[t.id === "proA" ? "a" : t.id === "proB" ? "b" : "get"] = p; render(); }
+    if (p && t.id === "proGet") { hub.getIds = [...new Set([...(hub.getIds || []), p.id])].slice(0, 6); render(); return; }
+    if (p) { hub[t.id === "proA" ? "a" : "b"] = p; render(); }
     return;
   }
-  if (t.id === "proGive" && e.type === "change") { hub.give = byId.get(t.value) || hub.give; return render(); }
   if (t.id === "pickA" || t.id === "pickB") {
     const slot = t.id === "pickA" ? "a" : "b";
     const v = t.value.trim();
@@ -3233,14 +3233,90 @@ function ssDefaults(lineup, bench) {
   const all = [...lineup, ...bench].filter(x => x.p).map(x => x.p);
   return [all[0] || null, all[1] || null];
 }
+// ---- Pro Start / Sit: win chance, floor/ceiling, a deeper side-by-side, and every close call on the roster.
+function normCdf(z) {
+  // Abramowitz–Stegun approximation of the standard normal CDF.
+  const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - p : p;
+}
+function spreadOf(p, f) {
+  // How much his weekly scores swing (standard deviation), with a floor so small samples aren't overconfident.
+  const m = playerModel(f).byId.get(p.id), w = m ? m.weekly : [];
+  if (w.length < 2) return Math.max(4, pts(p.ppg, f) * 0.45);
+  const mean = w.reduce((a, b) => a + b, 0) / w.length;
+  return Math.max(3, Math.sqrt(w.reduce((s, x) => s + (x - mean) ** 2, 0) / (w.length - 1)));
+}
+function winChance(A, B, f) {
+  if (unavailable(A) && !unavailable(B)) return 0;
+  if (unavailable(B) && !unavailable(A)) return 1;
+  const a = project(A, f).proj, b = project(B, f).proj;
+  return normCdf((a - b) / Math.sqrt(spreadOf(A, f) ** 2 + spreadOf(B, f) ** 2));
+}
+function floorCeil(p, f) {
+  // His 20th and 80th percentile weeks, nudged by this week's matchup.
+  const m = playerModel(f).byId.get(p.id), w = m ? m.weekly : [], k = project(p, f).factor || 1;
+  if (!w.length) return [null, null];
+  return [percentile(w, 0.2) * k, percentile(w, 0.8) * k];
+}
+function closeCalls(lineup, bench, f) {
+  // Bench players who could fill a starter's spot and project within 3 points of him.
+  const out = [];
+  lineup.forEach(x => {
+    if (!x.p || unavailable(x.p)) return;
+    bench.forEach(y => {
+      if (!y.p || unavailable(y.p) || !ELIGIBLE[x.slot].includes(y.p.pos)) return;
+      const d = x.proj - y.proj;
+      if (d >= 0 && d < 3) out.push({ a: x.p, b: y.p, slot: x.slot, d, win: winChance(x.p, y.p, f) });
+    });
+  });
+  const seen = new Set();
+  return out.sort((a, b) => a.d - b.d).filter(c => { const k = c.a.id + c.b.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 5);
+}
 function hubStartSit(isP, lineup, bench) {
   if (!hub.a || !hub.b || !byId.has(hub.a.id) || !byId.has(hub.b.id)) { const [a, b] = ssDefaults(lineup, bench); hub.a = hub.a && byId.has(hub.a.id) ? hub.a : a; hub.b = hub.b && byId.has(hub.b.id) ? hub.b : b; }
   const A = hub.a, B = hub.b, f = state.fmt;
   const v = A && B && !offseason() ? verdictFor(A, B, f) : null;
   const team = [...lineup, ...bench].filter(x => x.p).map(x => x.p);
   const chips = team.map(p => `<button type="button" class="chip${(A && p.id === A.id) || (B && p.id === B.id) ? " on" : ""}" data-action="hubPick" data-id="${esc(p.id)}"${isP ? "" : " disabled"}>${esc(lastName(p.name))} <small>${p.pos}</small></button>`).join("");
+  let compare = "", calls = "";
+  if (v) {
+    const wa = winChance(A, B, f), fa = floorCeil(A, f), fb = floorCeil(B, f);
+    const ma = playerModel(f).byId.get(A.id), mb = playerModel(f).byId.get(B.id);
+    const da = defFor(A), db = defFor(B), na = nextGame(A), nb = nextGame(B), ta = teamOf(A), tb = teamOf(B);
+    const share = p => p.pos === "RB" ? ["Rush share (last 3)", p.recent.rushShare] : p.pos === "QB" ? ["Rush share (last 3)", p.recent.rushShare] : ["Target share (last 3)", p.recent.tgtShare];
+    const row = (label, x, y, fmt, better = 1) => {
+      const ok = x != null && y != null && !Number.isNaN(x) && !Number.isNaN(y) && x !== y;
+      const ea = ok && (better > 0 ? x > y : x < y), eb = ok && !ea;
+      return `<tr><th scope="row">${label}</th><td class="${ea ? "edge" : ""}">${x == null ? "—" : fmt(x)}</td><td class="${eb ? "edge" : ""}">${y == null ? "—" : fmt(y)}</td></tr>`;
+    };
+    const txt = (label, x, y) => `<tr><th scope="row">${label}</th><td>${x}</td><td>${y}</td></tr>`;
+    const wx = p => { const w = teamOf(p).wx; return !w ? "—" : w.indoor ? "Indoors" : `${w.temp}° · ${w.wind} mph${(w.precip ?? 0) >= 40 ? ` · ${w.precip}% precip` : ""}`; };
+    const [sl, sa] = share(A), [, sb] = share(B);
+    compare = `<div class="hub-win"><span>${esc(A.name)}</span><div class="hub-win-bar" role="img" aria-label="${esc(A.name)} outscores ${esc(B.name)} ${Math.round(wa * 100)}% of the time"><i style="width:${Math.round(wa * 100)}%"></i></div><span>${esc(B.name)}</span>
+        <small><b>${esc(wa >= 0.5 ? A.name : B.name)}</b> outscores ${esc(wa >= 0.5 ? B.name : A.name)} about <b>${Math.round(Math.max(wa, 1 - wa) * 100)}%</b> of the time</small></div>
+      <div class="table-box"><table class="hub-cmp"><thead><tr><th></th><th scope="col">${plink(A)}</th><th scope="col">${plink(B)}</th></tr></thead><tbody>
+        ${row("Projected points", unavailable(A) ? null : v.pa.proj, unavailable(B) ? null : v.pb.proj, f1)}
+        ${row("Win chance", wa * 100, (1 - wa) * 100, x => `${Math.round(x)}%`)}
+        ${row("Floor (bad week)", fa[0], fb[0], f1)}
+        ${row("Ceiling (good week)", fa[1], fb[1], f1)}
+        ${row("Boom rate", ma && ma.boom * 100, mb && mb.boom * 100, x => `${Math.round(x)}%`)}
+        ${row("Bust rate", ma && ma.bust * 100, mb && mb.bust * 100, x => `${Math.round(x)}%`, -1)}
+        ${txt("Matchup", da ? `${A.away ? "@" : "vs"} ${esc(A.opp)} ${rankChip(da.rank[f])}` : esc(oppText(A)), db ? `${B.away ? "@" : "vs"} ${esc(B.opp)} ${rankChip(db.rank[f])}` : esc(oppText(B)))}
+        ${row("Team projected points", ta.implied, tb.implied, f1)}
+        ${txt("Weather at kickoff", wx(A), wx(B))}
+        ${row("Snap share (last 3)", A.recent.snap, B.recent.snap, pct)}
+        ${row(sl, sa, sb, pct)}
+        ${txt("Next week", na ? `${na.away ? "@" : "vs"} ${esc(na.opp)} ${rankChip(na.rank)}` : "—", nb ? `${nb.away ? "@" : "vs"} ${esc(nb.opp)} ${rankChip(nb.rank)}` : "—")}
+      </tbody></table></div>`;
+    const cc = closeCalls(lineup, bench, f);
+    calls = `<div class="hub-calls"><h3>Every close call on your roster</h3>${cc.length ? `<ul>${cc.map(c => `<li><button type="button" class="hub-call" data-action="hubLoad" data-a="${esc(c.a.id)}" data-b="${esc(c.b.id)}">
+        <span><b>${esc(lastName(c.a.name))}</b> vs <b>${esc(lastName(c.b.name))}</b> <small class="muted">${esc(SLOT_NAME[c.slot] || c.slot)} spot</small></span>
+        <span class="muted">Lean ${esc(lastName(c.win >= 0.5 ? c.a.name : c.b.name))} · ${Math.round(Math.max(c.win, 1 - c.win) * 100)}%</span></button></li>`).join("")}</ul>`
+      : `<p class="muted" style="margin:0">No close calls: your best lineup is clear this week.</p>`}</div>`;
+  }
   return `<section class="section hub-sec" id="hub-ss">
-    <div class="section-head"><h2>Start / Sit</h2><a href="#start-sit">Full tool →</a></div>
+    <div class="section-head"><h2>Start / Sit</h2><span class="pro-badge">PRO</span></div>
     <div class="panel panel-pad hub-ss">
       <p class="muted" style="margin:0">${A && B ? "Your closest lineup call this week, preloaded. Pick any two players to compare." : "Link your team to preload your closest lineup call."}</p>
       <div class="hub-ss-picks">
@@ -3250,38 +3326,95 @@ function hubStartSit(isP, lineup, bench) {
       </div>
       ${team.length ? `<div class="roster-chips"><span class="muted">${isP ? "Tap two from your team:" : "Your team:"}</span>${chips}</div>` : ""}
       ${v ? `<div class="verdict ${v.cls}"><p class="call">${esc(v.call)}</p><p class="margin">${esc(v.margin)}</p>
-        ${isP ? (v.reasons.length ? `<ul>${v.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : "")
-          : `<ul class="blurred" aria-hidden="true">${v.reasons.slice(0, 3).map(r => `<li>${esc(r)}</li>`).join("")}</ul>${lockStrip("See why, and compare any two players, with Pro.")}`}</div>` : ""}
+        ${isP ? (v.reasons.length ? `<ul>${v.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : "") : ""}</div>` : ""}
+      ${v ? (isP ? compare + calls : `<div class="blurred" aria-hidden="true">${compare}</div>${lockStrip("See the win chance, floor and ceiling, weather, usage and every close call on your roster with Pro.")}`) : ""}
     </div></section>`;
 }
-// Trade: market timing for the team (sell high / don't sell low) and a quick one-for-one check.
-function hubTrade(isP, team) {
-  const f = state.fmt, m = playerModel(f);
+
+// ---- Pro Trade: multi-player trades with lineup impact, roster timing tips, and buy-low targets at your weakest spot.
+function lineupPts(players, slots, val) {
+  const pool = players.map(p => ({ p, x: val(p) })).sort((a, b) => b.x - a.x), used = new Set();
+  let sum = 0;
+  slots.map((s, i) => ({ s, i })).sort((a, b) => ELIGIBLE[a.s].length - ELIGIBLE[b.s].length).forEach(({ s }) => {
+    const best = pool.find(r => !used.has(r.p.id) && ELIGIBLE[s].includes(r.p.pos));
+    if (best) { used.add(best.p.id); sum += best.x; }
+  });
+  return sum;
+}
+function weakestSpot(lineup, f) {
+  // The fixed starting spot whose starter ranks worst at his position this week, relative to a starter's line.
+  const ranks = weekRanks(f);
+  let worst = null;
+  lineup.forEach(x => {
+    if (!x.p || !START_LINES[x.slot]) return;
+    const r = unavailable(x.p) ? 99 : ranks.get(x.p.id) || 99, gap = r / START_LINES[x.slot][0];
+    if (!worst || gap > worst.gap) worst = { pos: x.slot, p: x.p, rank: r, gap };
+  });
+  return worst && worst.gap > 0.8 ? worst : null;
+}
+function hubTrade(isP, team, lineup, slots) {
+  const f = state.fmt, m = playerModel(f), ids = new Set(team.map(p => p.id));
   const rows = team.map(p => { const mm = m.byId.get(p.id); if (!mm) return null; const v = rosValue(p, f); return { p, v, t: timingOf(mm, v) }; }).filter(Boolean);
   const sells = rows.filter(r => r.t.k === "sell"), holds = rows.filter(r => r.t.k === "buy");
-  const tip = r => `<li><b>${plink(r.p)}</b> <small class="muted">${r.p.pos} · ${esc(r.p.team)}</small><span>${esc(r.t.why.slice(0, 2).join("; "))}.</span></li>`;
-  if (!hub.give || !team.some(p => p.id === hub.give.id)) hub.give = (sells[0] || rows[0] || {}).p || null;
-  const G = hub.give, R = hub.get;
+  const tip = r => `<li><b>${plink(r.p)}</b> <small class="muted">${r.p.pos} · ${esc(r.p.team)} · value ${f1(r.v.trade)}</small><span>${esc(r.t.why.slice(0, 2).join("; "))}.</span></li>`;
+  hub.giveIds = (hub.giveIds || []).filter(id => ids.has(id));
+  hub.getIds = (hub.getIds || []).filter(id => byId.has(id) && !ids.has(id));
+  if (!hub.giveIds.length && !hub.touched && (sells[0] || rows[0])) hub.giveIds = [(sells[0] || rows[0]).p.id];
+  const give = hub.giveIds.map(id => byId.get(id)), get = hub.getIds.map(id => byId.get(id));
   let check = "";
-  if (G && R) {
-    const a = sideValue([G]), b = sideValue([R]), diff = b.weighted - a.weighted, pctDiff = diff / (Math.max(a.weighted, b.weighted) || 1);
+  if (give.length && get.length) {
+    const a = sideValue(give), b = sideValue(get), diff = b.weighted - a.weighted, pctDiff = diff / (Math.max(a.weighted, b.weighted) || 1);
     const [call, cls] = pctDiff >= 0.15 ? ["You win this trade", "win"] : pctDiff >= 0.05 ? ["Slight edge to you", "win"] : pctDiff > -0.05 ? ["Fair trade", "even"] : pctDiff > -0.15 ? ["Slight edge to them", "lose"] : ["You lose this trade", "lose"];
-    check = `<div class="hub-trade-verdict ${cls}"><b>${call}</b><small>${esc(G.name)} ${f1(rosValue(G, f).trade)} value · ${esc(R.name)} ${f1(rosValue(R, f).trade)} value (rest of season)</small>
+    const after = [...team.filter(p => !hub.giveIds.includes(p.id)), ...get];
+    const wk = p => (unavailable(p) ? 0 : project(p, f).proj), ros = p => rosValue(p, f).perGame;
+    const nowWk = lineupPts(team, slots, wk), newWk = lineupPts(after, slots, wk);
+    const nowRos = lineupPts(team, slots, ros), newRos = lineupPts(after, slots, ros);
+    const po = list => list.reduce((s, p) => s + rosValue(p, f).playoff, 0);
+    const delta = (x, y) => { const d = y - x; return `<b class="${d >= 0.05 ? "up" : d <= -0.05 ? "down" : ""}">${d >= 0 ? "+" : ""}${f1(d)}</b>`; };
+    check = `<div class="hub-trade-verdict ${cls}"><b>${call}</b>
+      <div class="hub-impact">
+        <div><span class="k">Your lineup this week</span><span>${f1(nowWk)} → ${f1(newWk)} ${delta(nowWk, newWk)}</span></div>
+        <div><span class="k">Lineup per week, rest of season</span><span>${f1(nowRos)} → ${f1(newRos)} ${delta(nowRos, newRos)}</span></div>
+        <div><span class="k">Trade value</span><span>${f1(a.weighted)} → ${f1(b.weighted)} ${delta(a.weighted, b.weighted)}</span></div>
+        <div><span class="k">Playoff points (Wk 15–17)</span><span>${f1(po(give))} → ${f1(po(get))} ${delta(po(give), po(get))}</span></div>
+      </div>
+      <small class="muted">Lineup numbers fill your starting spots before and after the trade, so depth and position fit count.</small>
       <button type="button" class="btn small" data-action="hubTradeFull">Open in Trade Analyzer</button></div>`;
   }
+  // Buy-low targets at the weakest starting spot, each with one of your players of similar value to offer.
+  const need = weakestSpot(lineup, f);
+  let targets = "";
+  if (need) {
+    const mine = rows.filter(r => r.p.pos !== need.pos);
+    const cands = D.players.filter(p => p.pos === need.pos && !ids.has(p.id) && !unavailable(p) && !(p.inj && /doubtful/i.test(p.inj.status)) && p.g >= 4)
+      .map(p => { const mm = m.byId.get(p.id), v = rosValue(p, f); return mm ? { p, v, t: timingOf(mm, v) } : null; })
+      .filter(r => r && r.v.perGame > rosValue(need.p, f).perGame + 1)
+      .sort((a, b) => (b.t.k === "buy") - (a.t.k === "buy") || a.v.trade - b.v.trade).slice(0, 3);
+    targets = `<div class="hub-targets"><h3>Upgrade your ${esc(need.pos)} spot</h3>
+      <p class="muted" style="margin:0 0 8px">${esc(need.p.name)} is ${need.rank < 99 ? `${need.pos}${need.rank} this week` : "out this week"}, your weakest starting spot. Targets who'd start for you:</p>
+      ${cands.length ? `<ul class="hub-tips">${cands.map(c => { const offer = mine.slice().sort((x, y) => Math.abs(x.v.trade - c.v.trade) - Math.abs(y.v.trade - c.v.trade))[0];
+          return `<li><b>${plink(c.p)}</b> <small class="muted">${c.p.pos} · ${esc(c.p.team)} · ${f1(c.v.perGame)} pts/g rest of season${c.t.k === "buy" ? ` · <span class="tag good">Buy low</span>` : ""}</small>
+            <span>${offer ? `Offer ${esc(offer.p.name)} (value ${f1(offer.v.trade)} vs ${f1(c.v.trade)}).` : ""}${isP ? ` <button type="button" class="link-btn" data-action="hubTry" data-give="${offer ? esc(offer.p.id) : ""}" data-get="${esc(c.p.id)}">Try this trade</button>` : ""}</span></li>`; }).join("")}</ul>`
+        : `<p class="muted">No clear upgrades available right now.</p>`}</div>`;
+  }
   const showSells = isP ? sells : sells.slice(0, 1);
+  const giveChips = team.map(p => `<button type="button" class="chip${hub.giveIds.includes(p.id) ? " on" : ""}" data-action="hubGive" data-id="${esc(p.id)}"${isP ? "" : " disabled"}>${esc(lastName(p.name))} <small>${p.pos}</small></button>`).join("");
+  const getChips = get.map(p => `<button type="button" class="chip on" data-action="hubGetRm" data-id="${esc(p.id)}">${esc(lastName(p.name))} <small>${p.pos}</small> ×</button>`).join("");
   return `<section class="section hub-sec" id="hub-trade">
-    <div class="section-head"><h2>Trade</h2><a href="#trade">Full Trade Analyzer →</a></div>
+    <div class="section-head"><h2>Trade</h2><span class="pro-badge">PRO</span></div>
     <div class="hub-trade">
+      <div class="panel panel-pad"><h3>Trade builder</h3>
+        <div class="field"><span class="hub-lbl">You give <small class="muted">(tap players)</small></span><div class="roster-chips">${giveChips || `<span class="muted">Link your team first.</span>`}</div></div>
+        <div class="field"><label for="proGet">You get <small class="muted">(add one or more)</small></label><input id="proGet" type="search" list="playerList" autocomplete="off" placeholder="Type any player"${isP ? "" : " disabled"}>
+          ${getChips ? `<div class="roster-chips" style="margin-top:6px">${getChips}</div>` : ""}</div>
+        ${isP ? check || `<p class="muted" style="margin:0">Add who you'd get back to see the verdict and what it does to your lineup.</p>`
+          : `${lockStrip("Build multi-player trades and see your lineup before and after with Pro.")}`}
+        ${isP ? targets : need ? `<div class="blurred" aria-hidden="true">${targets}</div>` : ""}
+      </div>
       <div class="panel panel-pad"><h3>Sell high</h3>${showSells.length ? `<ul class="hub-tips">${showSells.map(tip).join("")}</ul>` : `<p class="muted">Nobody on your team is at a peak right now.</p>`}
         ${!isP && sells.length > 1 ? lockStrip(`${sells.length - 1} more sell-high tip${sells.length - 1 === 1 ? "" : "s"} for your team.`) : ""}
         <h3>Don't sell low</h3>${isP ? (holds.length ? `<ul class="hub-tips">${holds.map(tip).join("")}</ul>` : `<p class="muted">No one on your team is undervalued right now.</p>`)
           : `<ul class="hub-tips blurred" aria-hidden="true"><li><b>••••• •••••</b><span>scoring just •.• over his last 3; a soft stretch is coming.</span></li></ul>`}</div>
-      <div class="panel panel-pad"><h3>Quick trade check</h3>
-        <div class="field"><label for="proGive">You give</label><select id="proGive"${isP ? "" : " disabled"}>${team.map(p => `<option value="${esc(p.id)}"${G && p.id === G.id ? " selected" : ""}>${esc(p.name)} (${p.pos})</option>`).join("")}</select></div>
-        <div class="field"><label for="proGet">You get</label><input id="proGet" type="search" list="playerList" autocomplete="off" placeholder="Type any player" value="${R ? esc(playerLabel(R)) : ""}"${isP ? "" : " disabled"}></div>
-        ${isP ? check || `<p class="muted" style="margin:0">Pick who you'd get back to see who wins.</p>` : lockStrip("Check any trade against your roster with Pro.")}
-      </div>
     </div></section>`;
 }
 
@@ -3331,7 +3464,7 @@ function renderPro() {
       <div class="pcards">${cards}</div>
     </section>
     ${hubStartSit(isP, lineup, bench)}
-    ${hubTrade(isP, ordered.map(x => x.p))}
+    ${hubTrade(isP, ordered.map(x => x.p), lineup, set.slots)}
     ${isP ? "" : `<div id="proBuy2">${proPlans("compact")}</div>`}`;
   cleanLinks($("#page"));
 }
@@ -3344,7 +3477,11 @@ Object.assign(ACTIONS, {
     const p = byId.get(el.dataset.id); if (!p || (hub.a && hub.a.id === p.id) || (hub.b && hub.b.id === p.id)) return;
     hub.turn = !hub.turn; if (hub.turn) hub.b = p; else hub.a = p; render();
   },
-  hubTradeFull: () => { if (!hub.give || !hub.get) return; store.set("tsm-trade", { give: [hub.give.id], get: [hub.get.id] }); navigate("trade"); render(); },
+  hubTradeFull: () => { if (!(hub.giveIds || []).length || !(hub.getIds || []).length) return; store.set("tsm-trade", { give: hub.giveIds, get: hub.getIds }); navigate("trade"); render(); },
+  hubGive: el => { hub.touched = true; const id = el.dataset.id; hub.giveIds = (hub.giveIds || []).includes(id) ? hub.giveIds.filter(x => x !== id) : [...(hub.giveIds || []), id].slice(0, 6); render(); },
+  hubGetRm: el => { hub.getIds = (hub.getIds || []).filter(x => x !== el.dataset.id); render(); },
+  hubLoad: el => { hub.a = byId.get(el.dataset.a) || hub.a; hub.b = byId.get(el.dataset.b) || hub.b; render(); const t = document.getElementById("hub-ss"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); },
+  hubTry: el => { hub.touched = true; if (el.dataset.give) hub.giveIds = [el.dataset.give]; hub.getIds = [el.dataset.get]; render(); },
 });
 
 // ---------------------------------------------------------------- Gambling: reverse line movement (RLM)
