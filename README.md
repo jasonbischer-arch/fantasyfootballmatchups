@@ -82,7 +82,9 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
   `is_pro()` is true for an active/trialing/past-due subscription that hasn't ended, or for admins.
   `supabase/functions/billing` starts checkout (creating the "Sports Mattress Pro" product and both prices in Stripe the
   first time) and opens Stripe's customer portal for cancelling.
-- **Stripe setup (once):** see `docs/stripe-setup.md`.
+- **Stripe setup:** only `STRIPE_SECRET_KEY` is added by hand (Supabase secrets); the billing function creates the
+  webhook (secret kept in `public.stripe_settings`, server-only), the customer portal and the product/prices itself.
+  See `docs/stripe-setup.md`.
 
 ## Forum
 

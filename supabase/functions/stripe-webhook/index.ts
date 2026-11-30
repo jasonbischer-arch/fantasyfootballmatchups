@@ -1,5 +1,7 @@
 // Stripe webhook: keeps public.subscriptions in sync, which is what turns Sports Mattress Pro on and off.
-// Every request is checked against STRIPE_WEBHOOK_SECRET (Stripe's signature), so nobody else can grant Pro.
+// Every request is checked against the webhook's signing secret (Stripe's signature), so nobody else can grant Pro.
+// The secret comes from public.stripe_settings (saved there by the billing function when it created this webhook),
+// or from a STRIPE_WEBHOOK_SECRET env var if one is set by hand.
 // Events: checkout.session.completed, customer.subscription.created / updated / deleted.
 const STRIPE_KEY = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const WEBHOOK_SECRET = Deno.env.get("STRIPE_WEBHOOK_SECRET") ?? "";
@@ -17,12 +19,21 @@ function safeEqual(a: string, b: string) {
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
 }
-async function verified(raw: string, header: string) {
+async function signingSecrets() {
+  const out = WEBHOOK_SECRET ? [WEBHOOK_SECRET] : [];
+  const r = await fetch(`${SB_URL}/rest/v1/stripe_settings?select=webhook_secret`, { headers: { apikey: SB_SERVICE, Authorization: `Bearer ${SB_SERVICE}` } });
+  if (r.ok) for (const row of await r.json()) if (row.webhook_secret) out.push(row.webhook_secret);
+  return out;
+}
+async function verified(raw: string, header: string, secrets: string[]) {
   const parts = Object.fromEntries(header.split(",").map((kv) => kv.split("=", 2) as [string, string]));
   const t = parts.t, sigs = header.split(",").filter((kv) => kv.startsWith("v1=")).map((kv) => kv.slice(3));
   if (!t || !sigs.length || Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
-  const expected = await hmacHex(WEBHOOK_SECRET, `${t}.${raw}`);
-  return sigs.some((s) => safeEqual(s, expected));
+  for (const secret of secrets) {
+    const expected = await hmacHex(secret, `${t}.${raw}`);
+    if (sigs.some((s) => safeEqual(s, expected))) return true;
+  }
+  return false;
 }
 async function stripeGet(path: string) {
   const r = await fetch(`https://api.stripe.com/v1/${path}`, { headers: { Authorization: `Bearer ${STRIPE_KEY}` } });
@@ -58,9 +69,11 @@ async function saveSubscription(sub: any, fallbackUser?: string) {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
-  if (!WEBHOOK_SECRET || !STRIPE_KEY) return new Response("not configured", { status: 503 });
+  if (!STRIPE_KEY) return new Response("not configured", { status: 503 });
+  const secrets = await signingSecrets();
+  if (!secrets.length) return new Response("not configured", { status: 503 });
   const raw = await req.text();
-  if (!(await verified(raw, req.headers.get("stripe-signature") ?? ""))) return new Response("bad signature", { status: 400 });
+  if (!(await verified(raw, req.headers.get("stripe-signature") ?? "", secrets))) return new Response("bad signature", { status: 400 });
   const event = JSON.parse(raw);
   try {
     const obj = event.data?.object ?? {};
