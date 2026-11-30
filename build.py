@@ -40,6 +40,9 @@ GTM_ID = "GTM-WDFGCDGP"
 # inside Tag Manager, or every visit is counted twice.
 GA4_ID = "G-MNVN8N24ZZ"
 CONTACT_EMAIL = "thesportsmattress@gmail.com"
+# IndexNow key (public by design): proves to Bing and other IndexNow search engines that we own the site.
+# The build publishes it at /<key>.txt; the workflow and the marketing agent submit new and changed pages with it.
+INDEXNOW_KEY = "487d1cbb19c3e3f58ab85735106480c2"
 # Where analytics needs opt-in consent before it runs (EEA, UK, Switzerland).
 CONSENT_REGIONS = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IS", "IE", "IT", "LV", "LI",
                    "LT", "LU", "MT", "NL", "NO", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "GB", "CH"]
@@ -1357,7 +1360,7 @@ def site_routes(data: dict) -> list[tuple]:
     routes += [team_page(t, data) for t in sorted(data["teams"])]
     routes.append(("write", "Your threads · The Sports Mattress", "Start a thread in The Sports Mattress forum.", "Your threads", "", False))
     routes.append(("moderate", "Review submissions · The Sports Mattress", "Forum moderation.", "Review submissions", "", False))
-    for slug, t in (("login", "Log in"), ("signup", "Create account"), ("forgot", "Reset password"), ("reset", "Set new password"), ("account", "Your account")):
+    for slug, t in (("login", "Log in"), ("signup", "Create account"), ("forgot", "Reset password"), ("reset", "Set new password"), ("account", "Your account"), ("unsubscribe", "Unsubscribe")):
         routes.append((slug, f"{t} · The Sports Mattress", "Your free The Sports Mattress account.", t, "", False))
     return routes
 
@@ -1505,6 +1508,39 @@ def write_ico(png_path: Path, ico_path: Path) -> None:
     ico_path.write_bytes(header + png)
 
 
+def write_llms_txt(data: dict, routes: list) -> None:
+    """/llms.txt: a plain-text guide to the site for AI assistants and answer engines (llmstxt.org format)."""
+    wk, season = data["week"], data["season"]
+    posts = data.get("posts", [])[:15]
+    lines = [
+        "# The Sports Mattress",
+        "",
+        f"> Free fantasy football research, rebuilt every morning at 5am Eastern from nflverse data. Currently {season}, Week {wk}.",
+        "> Every NFL defense ranked by fantasy points allowed to QBs, RBs, WRs and TEs (rank 32 = the easiest matchup),",
+        "> plus start/sit calls, a trade analyzer, player usage (snap, target and rush share) and strength of schedule.",
+        "",
+        "## Tools",
+        f"- [Matchup charts]({SITE_URL}qb/): Week {wk} defense vs position rankings for QB, RB ({SITE_URL}rb/), WR ({SITE_URL}wr/) and TE ({SITE_URL}te/)",
+        f"- [Start / Sit]({SITE_URL}start-sit/): compare two players with matchup-adjusted projections and a verdict",
+        f"- [Trade Analyzer]({SITE_URL}trade/): rest-of-season and fantasy playoff value for any trade",
+        f"- [Player usage]({SITE_URL}players/): snap share, target share, air yards, WOPR, rush share, red-zone chances",
+        f"- [Strength of schedule]({SITE_URL}schedule/): remaining opponents by position, including Weeks 15-17",
+        f"- [Team tendencies]({SITE_URL}teams/): projected points, pace, pass rate and pass rate over expected",
+        "",
+        "## Player and team pages",
+        f"- One page per fantasy-relevant player at {SITE_URL}player/<name>/ (this week's matchup, usage and game log)",
+        f"- One page per team at {SITE_URL}team/<abbr>/",
+        "",
+        "## Articles",
+    ] + [f"- [{p['title']}]({SITE_URL}forum/{p['slug']}/)" for p in posts] + [
+        "",
+        "## Notes",
+        "- For entertainment and research. Not affiliated with the NFL. Data: nflverse; weather: Open-Meteo.",
+        f"- Methodology: {SITE_URL}how-it-works/",
+    ]
+    (OUT / "llms.txt").write_text("\n".join(lines) + "\n")
+
+
 def write_site(data: dict, preview: Path | None) -> None:
     OUT.mkdir(exist_ok=True)
     build_id = data["updated"].replace(":", "").replace("-", "")
@@ -1532,6 +1568,8 @@ def write_site(data: dict, preview: Path | None) -> None:
                   {"src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
     }, indent=1))
     today = dt.date.today().isoformat()
+    (OUT / f"{INDEXNOW_KEY}.txt").write_text(INDEXNOW_KEY)
+    write_llms_txt(data, routes)
     (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /account/\nDisallow: /yahoo/\nDisallow: /moderate/\n\nSitemap: {SITE_URL}sitemap.xml\n")
     prio = {"home": "1.0", "trade": "0.9", "qb": "0.9", "rb": "0.9", "wr": "0.9", "te": "0.9", "start-sit": "0.9", "my-team": "0.8",
             "players": "0.8", "schedule": "0.8", "teams": "0.7"}
