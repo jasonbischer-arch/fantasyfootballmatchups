@@ -71,6 +71,19 @@ usage and team tendencies).
 **every day at 5am** (US Eastern), and on every push to `main`.
 To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you can force a week).
 
+## Sports Mattress Pro (paywall)
+
+- **Plans:** $10/month or $90/year, via **Stripe Checkout**. Perks: sports betting picks, the Pro team dashboard, no ads.
+- **`/pro/`:** the Pro team dashboard for the linked team (My Team / Sleeper / ESPN / Yahoo / paste). Each player gets a
+  start/sit call and projection, this week's and next week's matchup (rank vs position), form (hot/cold), team total,
+  snap share, target/air yards/rush share with last-3 trends and red-zone chances; plus a team summary. Without Pro it
+  shows 2 players and locks the rest behind the plans.
+- **How access works:** `public.subscriptions` (one row per user) is written only by the `stripe-webhook` function;
+  `is_pro()` is true for an active/trialing/past-due subscription that hasn't ended, or for admins.
+  `supabase/functions/billing` starts checkout (creating the "Sports Mattress Pro" product and both prices in Stripe the
+  first time) and opens Stripe's customer portal for cancelling.
+- **Stripe setup (once):** see `docs/stripe-setup.md`.
+
 ## Forum
 
 - **Forum** (`/forum/`, old `/blog/` and `/news/` addresses redirect): threads are **Articles**, **Stats** or **Advice**
@@ -85,10 +98,12 @@ To rebuild by hand: **Actions → Update matchup charts → Run workflow** (you 
   DiscussionForumPosting data and "More threads" links, and updates the sitemap and the RSS feed (`/forum/feed.xml`).
 - **Admins** are rows in `public.admins` (Supabase dashboard/SQL only).
 
-## Gambling (reverse line movement)
+## Sports Betting (reverse line movement)
 
-- `/gambling/` is for **logged-in accounts only** (signed-out visitors get a free sign-up prompt, and the
-  `betting_games` table can only be read by signed-in users). Login or sign-up from there returns to the page.
+- `/sports-betting/` (old `/gambling/` redirects): today's plays are for **Pro** members. Free accounts get **5 views**
+  (`betting_access()` counts them; a visit within 30 minutes of the last counted one is free), and the `betting_games`
+  table is only readable by Pro or during a counted view (`betting_allowed()`). Signed-out visitors see the record and
+  results with a sign-up prompt; free members who've used their views see the Pro plans.
 - The model: fade any team with **more than 65% of the public bets** whose spread moved **in its favor** from the open
   (e.g. Bengals −5 → −3 with 68% of bets: take the opponent +3). Thresholds are `RLM` in `app.js`.
 - Shows **today's plays** (games kicking off today, Eastern time; the model runs about an hour before each game), the record (all-time baseline `RLM_HISTORY`: W-L-P NFL 384-322-31, NCAAF 704-402-20, plus every play graded on the site),

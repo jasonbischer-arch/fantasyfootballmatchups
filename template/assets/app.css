@@ -842,3 +842,68 @@ table.h2h tbody th { font: 600 13px/1.2 var(--body); color: var(--muted); backgr
 .locked .lock { font-size: 26px; }
 .locked p { margin: 2px 0 0; color: var(--muted); }
 .locked .row-actions { grid-column: 1 / -1; }
+
+/* ------------------------------------------------------------------ Sports Mattress Pro */
+.nav-inner a.nav-pro { color: #f6c75f; font-weight: 800; }
+.nav-inner a.nav-pro::before { content: "★ "; }
+.pro-badge { display: inline-grid; place-items: center; font: 800 12px/1 var(--display); letter-spacing: .12em; padding: 5px 8px; border-radius: 6px;
+  color: #13202f; background: linear-gradient(90deg, #f6b26b, #ffd966 55%, #a9ca7a); }
+.pro-badge.big { font-size: 15px; padding: 7px 12px; }
+.pro-hero { border-radius: 16px; padding: 28px 24px; display: grid; gap: 10px; justify-items: start; margin-bottom: 14px; color: #fff;
+  background: radial-gradient(120% 140% at 100% 0%, #24344e 0%, #111a2a 60%); border: 1px solid #24344e; }
+.pro-hero h1 { margin: 0; font: 800 44px/1 var(--display); text-transform: uppercase; letter-spacing: .02em;
+  background: linear-gradient(90deg, var(--s-red), var(--s-orange) 30%, var(--s-yellow) 55%, var(--s-green)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.pro-hero p { margin: 0; max-width: 62ch; color: #c9d3e3; font-size: 17px; line-height: 1.5; }
+.pro-hero .btn.ghost { background: transparent; color: #fff; border-color: rgb(255 255 255 / .35); }
+.pro-offer { padding: 20px; display: grid; gap: 14px; margin: 8px 0 16px; border: 2px solid #f6c75f33; }
+.pro-offer-head { display: flex; gap: 10px; align-items: center; }
+.pro-offer-head h2 { margin: 0; font-size: 26px; }
+.pro-perks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pro-perks li { display: grid; gap: 2px; padding-left: 28px; position: relative; }
+.pro-perks li::before { content: "✓"; position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  background: #2e9e63; color: #fff; font-size: 12px; font-weight: 800; }
+.pro-perks span { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.plan { position: relative; display: grid; gap: 6px; padding: 18px 16px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.plan.best { border: 2px solid #f6c75f; box-shadow: 0 6px 22px rgb(246 199 95 / .18); }
+.plan-flag { position: absolute; top: -11px; left: 14px; font: 800 11px/1 var(--display); letter-spacing: .1em; text-transform: uppercase; padding: 5px 8px; border-radius: 6px; background: #f6c75f; color: #13202f; }
+.plan-name { font: 700 13px/1 var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.plan-price { font: 800 40px/1 var(--display); }
+.plan-price small { font-size: 16px; color: var(--muted); font-weight: 700; }
+.plan-note { font-size: 14px; color: var(--muted); }
+.plan .btn { margin-top: 6px; }
+.pro-fine { margin: 0; font-size: 12px; }
+.pro-offer.compact .pro-perks span { display: none; }
+@media (max-width: 600px) { .plans { grid-template-columns: 1fr; } .pro-hero h1 { font-size: 34px; } }
+.free-meter { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-left: 4px solid #f6c75f; margin-bottom: 12px; }
+.pro-acct { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.pro-acct > div { display: grid; gap: 2px; flex: 1 1 200px; }
+.pro-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+@media (max-width: 760px) { .pro-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 12px; }
+.pcard { padding: 14px; display: grid; gap: 10px; align-content: start; position: relative; overflow: hidden; }
+.pcard-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.pcard-head .meta { display: grid; gap: 2px; min-width: 0; }
+.pcard-head .meta small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.pcard-call { display: grid; justify-items: end; gap: 2px; }
+.pcard-call b { font: 800 26px/1 var(--display); }
+.pcard-call small { font-size: 11px; color: var(--muted); }
+.pcard-why { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.5; }
+.pcard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pm { display: grid; gap: 3px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2, #f3f5f9); border: 1px solid var(--line); }
+.pm .k, .ps span { font: 700 11px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.pm > span:not(.k) { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.pm small { font-size: 12px; color: var(--muted); }
+.pcard-usage { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.ps { display: grid; gap: 3px; }
+.ps b { font: 800 20px/1 var(--display); }
+.ps small { font-size: 11px; color: var(--muted); }
+.ps i { font-style: normal; font-size: 11px; }
+.ps i.up { color: #2e9e63; }
+.ps i.down { color: #d64545; }
+.slot-tag.sm { display: inline-block; font-size: 11px; padding: 3px 6px; vertical-align: 1px; }
+.locked-card .pcard-blur { filter: blur(6px); opacity: .6; pointer-events: none; user-select: none; }
+.lock-over { position: absolute; inset: 64px 0 0; display: grid; place-content: center; justify-items: center; gap: 6px;
+  background: linear-gradient(180deg, transparent, var(--surface) 45%); }
+.lock-over span { font-size: 24px; }
+.link-cta { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }

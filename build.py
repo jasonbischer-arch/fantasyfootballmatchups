@@ -1315,7 +1315,11 @@ def site_routes(data: dict) -> list[tuple]:
         ("terms", "Terms of Use · The Sports Mattress", "Terms of use for The Sports Mattress.", "Terms of Use", "", True),
     ]
     routes += [
-        ("gambling", "Reverse Line Movement Picks: NFL & College Football · The Sports Mattress",
+        ("pro", "Sports Mattress Pro: Betting Picks & Fantasy Team Dashboard · The Sports Mattress",
+         "Upgrade to Pro: NFL and college football betting picks that hit about 60%, a dashboard for your fantasy team with "
+         "start/sit calls, matchups and usage for every player, and no ads. $10/month or $90/year.",
+         "Sports Mattress Pro", "Sports betting picks, your Pro team dashboard and no ads.", True),
+        ("sports-betting", "Reverse Line Movement Picks: NFL & College Football · The Sports Mattress",
          "A betting model based on reverse line movement for the NFL and college football. "
          "All-time record 1,088-724-51, about 60%. Free with an account.",
          "Reverse line movement", "A betting model based on reverse line movement.", True),
@@ -1514,6 +1518,7 @@ def write_site(data: dict, preview: Path | None) -> None:
             f'<link rel="canonical" href="{target}"><meta name="robots" content="noindex, follow">'
             f'<meta http-equiv="refresh" content="0; url={target}"><p><a href="{target}">This page moved to the forum</a></p></html>\n')
     redirect("news", f"{SITE_URL}forum/")
+    redirect("gambling", f"{SITE_URL}sports-betting/")
     redirect("blog", f"{SITE_URL}forum/")
     for post in data.get("posts", []):
         redirect(f"blog/{post['slug']}", f"{SITE_URL}forum/{post['slug']}/")

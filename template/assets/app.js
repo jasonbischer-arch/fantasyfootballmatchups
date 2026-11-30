@@ -6,12 +6,12 @@ const POS = ["QB", "RB", "WR", "TE"];
 const POS_NAME = { QB: "quarterbacks", RB: "running backs", WR: "wide receivers", TE: "tight ends" };
 const RECENT = 3;
 const PLAYOFF_WEEKS = new Set([15, 16, 17]);
-const PAGES = ["home", "matchups", "start-sit", "my-team", "trade", "players", "schedule", "teams", "about", "how-it-works", "privacy", "terms", "login", "signup", "forgot", "reset", "account", "forum", "write", "moderate", "gambling", "notfound"];
+const PAGES = ["home", "matchups", "start-sit", "my-team", "trade", "players", "schedule", "teams", "about", "how-it-works", "privacy", "terms", "login", "signup", "forgot", "reset", "account", "forum", "write", "moderate", "sports-betting", "pro", "notfound"];
 const PAGE_TITLES = {
   home: "Fantasy Football Matchups, Start/Sit and Trade Analyzer", "start-sit": "Start / Sit", "my-team": "My Team",
   trade: "Trade Analyzer", players: "Player Usage", schedule: "Strength of Schedule", teams: "Team Tendencies",
   about: "About", "how-it-works": "How It Works", privacy: "Privacy", terms: "Terms of Use",
-  gambling: "Gambling", forum: "Forum", write: "Your threads", moderate: "Review submissions", notfound: "Page not found", post: "Thread",
+  "sports-betting": "Sports Betting", pro: "Sports Mattress Pro", forum: "Forum", write: "Your threads", moderate: "Review submissions", notfound: "Page not found", post: "Thread",
   login: "Log in", signup: "Create account", forgot: "Reset password", reset: "Set new password", account: "Your account",
 };
 
@@ -265,10 +265,14 @@ function route(scroll) {
   if (POS.includes(h.toUpperCase())) { state.page = "matchups"; state.pos = h.toUpperCase(); state.sort = null; }
   else if (/^(forum|blog)\/[a-z0-9-]+$/.test(h)) { state.page = "post"; state.slug = h.split("/")[1]; }
   else if (h === "news" || h === "blog") state.page = "forum";
+  else if (h === "gambling") state.page = "sports-betting";
   else if (STATIC_ROUTE.test(h)) state.page = "static";
   else state.page = PAGES.includes(h) ? h : (CLEAN && h !== "home" ? "notfound" : "home");
   if (state.page === "matchups" && !POS.includes(state.pos)) state.pos = "QB";
-  if (!["login", "signup", "forgot", "reset", "gambling"].includes(state.page)) store.set("tsm-return", null);
+  if (!["login", "signup", "forgot", "reset", "sports-betting", "pro"].includes(state.page)) store.set("tsm-return", null);
+  // Each visit to Sports Betting is a fresh look (free accounts get 5 views).
+  if (state.page === "sports-betting" && route.last !== "sports-betting") { bet.access = undefined; bet.games = null; }
+  route.last = state.page;
   const navPage = { post: "forum", write: "forum", moderate: "forum" }[state.page] || state.page;
   document.querySelectorAll("#nav a").forEach(a => {
     if (a.dataset.page === navPage) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -323,7 +327,7 @@ function render() {
   const fn = { home: renderHome, matchups: renderMatchups, "start-sit": renderStartSit, "my-team": renderMyTeam,
     players: renderPlayers, schedule: renderSchedule, teams: renderTeams, trade: renderTrade, about: renderAbout, "how-it-works": renderHow, privacy: renderPrivacy, terms: renderTerms,
     login: renderLogin, signup: renderSignup, forgot: renderForgot, reset: renderReset, account: renderAccount,
-    forum: renderBlog, gambling: renderGambling, post: renderPost, write: renderWrite, moderate: renderModerate, notfound: renderNotFound,
+    forum: renderBlog, "sports-betting": renderGambling, pro: renderPro, post: renderPost, write: renderWrite, moderate: renderModerate, notfound: renderNotFound,
     static: () => { if (!$("#page [data-static]")) renderNotFound(); } }[state.page];
   // Use the same search-friendly titles as the pre-built pages.
   const T = window.TSM_TITLES || {};
@@ -1705,6 +1709,7 @@ function renderPrivacy() {
     ["Without an account", `<p>Everything you enter (your roster, Start / Sit picks, trades and scoring format) is saved only in your browser's local storage. It stays on your device and isn't sent to us. Clearing your browser data removes it.</p>`],
     ["With an account", `<p>If you create an account we store your <strong>email address</strong>, an optional <strong>display name</strong>, your <strong>password</strong> (as a secure hash we can't read), and what you choose to save: <strong>teams, saved trades, watchlist and settings</strong> (scoring format, league size, superflex). This is used only to run your account. We don't sell it or share it.</p>
       <p>Account data is stored with <a href="https://supabase.com/" target="_blank" rel="noopener">Supabase</a> in the United States. Each account can only read and change its own data. You stay logged in on a device until you log out.</p>`],
+    ["Payments", `<p>Pro payments are handled by <a href="https://stripe.com/privacy" target="_blank" rel="noopener">Stripe</a>. Your card details go straight to Stripe and never touch our servers. We keep your plan, its status and renewal date, and the Stripe customer ID that links them to your account.</p>`],
     ["League imports", `<p>If you import a team from <strong>Sleeper</strong> or <strong>ESPN</strong>, your browser reads your league's rosters and settings directly from that site. We never ask for or see your password there, and we can't change anything in your leagues.</p>
       <p>For <strong>Yahoo</strong>, you log in on Yahoo's own site and approve read-only access. Yahoo gives us a one-time code, which our server exchanges for a short-lived key, uses once to read your leagues and rosters, and then discards. We don't store it.</p>
       <p>With an account we save your Sleeper username and the imported rosters (with their league IDs) so they stay in sync. Pasted rosters are matched in your browser and aren't sent anywhere.</p>`],
@@ -1724,6 +1729,8 @@ function renderTerms() {
     ["Accuracy", `<p>Data comes from third-party sources and is updated on a schedule, so it can be incomplete, delayed or wrong, especially around late injury news. The site is provided "as is", without warranties of any kind.</p>`],
     ["Not affiliated", `<p>The Sports Mattress isn't affiliated with or endorsed by the NFL, its teams, ESPN or any fantasy platform. Team names, logos and player images belong to their owners and are shown for identification only.</p>`],
     ["Accounts", `<p>Accounts are free and optional. Keep your password private; you're responsible for activity on your account. We may remove accounts used for abuse or automated scraping. You can delete your account at any time.</p>`],
+    ["Sports Mattress Pro", `<p>Pro is an optional subscription at $10 a month or $90 a year, billed in advance through Stripe and renewing automatically until you cancel. Cancel anytime from Your Account; you keep Pro until the end of the period you've paid for. Free accounts get 5 views of the Sports Betting page's daily plays.</p>
+      <p>Sports betting picks are for entertainment and information only. Past results don't guarantee future results. You must be 21 or older and in a place where sports betting is legal. If you or someone you know has a gambling problem, call 1-800-GAMBLER.</p>`],
     ["Data sources", `<p>Stats from <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>. Weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>`],
     ["Changes", `<p>These terms may change; the version on this page is the current one.</p>`],
   ]);
@@ -1780,6 +1787,7 @@ async function loadCloud() {
   account.activeTeamId = account.profile.active_team_id || (account.teams[0] && account.teams[0].id) || null;
   const adm = await sb.rpc("is_admin");
   account.isAdmin = adm.data === true;
+  await loadPro();
   if (account.isAdmin) pendingCount();
   // First login on this device: bring over a team built while logged out.
   const local = store.get("tsm-roster", null);
@@ -1812,11 +1820,11 @@ function initAuth() {
       // Defer database calls out of the auth callback, as Supabase recommends.
       setTimeout(() => loadCloud().then(() => { renderAcct(); render(); }), 0);
     } else if (!account.user && was) {
-      Object.assign(account, { profile: null, teams: [], activeTeamId: null, trades: [], watch: new Set(), loaded: false, isAdmin: false });
+      Object.assign(account, { profile: null, teams: [], activeTeamId: null, trades: [], watch: new Set(), loaded: false, isAdmin: false, pro: false }); pro.sub = null;
       clearSettingsCaches(); renderAcct(); render();
     }
     renderAcct();
-    if (firstCheck && !account.user && ["account", "write", "moderate", "gambling"].includes(state.page)) render();
+    if (firstCheck && !account.user && ["account", "write", "moderate", "sports-betting", "pro"].includes(state.page)) render();
   });
 }
 
@@ -2494,6 +2502,10 @@ function renderAccount() {
           <p class="muted" style="margin:0;font-size:12px">League size and quarterbacks set how the Trade Analyzer values each position.</p>
           <button type="submit" class="btn primary">Save settings</button>
         </form>
+        <div class="section-head"><h2>Sports Mattress Pro</h2></div>
+        <div class="panel panel-pad pro-acct">${isPro()
+          ? `<span class="pro-badge">PRO</span><div><b>You're Pro</b><small class="muted">${esc(proStatusLine())}</small></div>${pro.sub ? `<button type="button" class="btn small" data-action="proPortal">Manage or cancel</button>` : ""}`
+          : `<div><b>Free account</b><small class="muted">Upgrade for sports betting picks, your Pro team dashboard and no ads.</small></div><a class="btn small primary" href="#pro">See Pro</a>`}</div>
         <div class="section-head"><h2>Connected accounts</h2></div>
         ${importBox("account")}
         <div class="section-head"><h2>Account</h2></div>
@@ -2992,6 +3004,200 @@ Object.assign(ACTIONS, {
   modRefresh: () => { blog.queue = null; renderModerate(); },
 });
 
+// ---------------------------------------------------------------- Sports Mattress Pro
+// Pro is a Stripe subscription ($10/month or $90/year). The billing function starts checkout, Stripe's webhook
+// records the subscription, and the database's is_pro() decides access (admins are always Pro).
+const BILLING_FN = (SB_CFG.url || "") + "/functions/v1/billing";
+const PRO_PLANS = {
+  yearly: { price: 90, per: "year", note: "Just $7.50 a month. Save 25%." },
+  monthly: { price: 10, per: "month", note: "Cancel anytime." },
+};
+const PRO_PERKS = [
+  ["Sports betting picks", "Our reverse line movement model for the NFL and college football, which hits about 60% of the time."],
+  ["Your Pro team dashboard", "Link your fantasy team and get every stat that matters in one place: matchups, snap share, target share, hot and cold form, next week's matchup and a start/sit call for every player."],
+  ["No advertisements", "A clean site, every page."],
+];
+const pro = { config: undefined, sub: null, checking: false };
+function isPro() { return !!(signedIn() && account.pro); }
+async function loadPro() {
+  if (!sb || !account.user) { account.pro = false; return; }
+  try {
+    const [p, s] = await Promise.all([sb.rpc("is_pro"), sb.from("subscriptions").select("*").maybeSingle()]);
+    account.pro = p.data === true;
+    pro.sub = s.data || null;
+  } catch (e) { account.pro = false; }
+}
+async function billingConfig() {
+  if (pro.config !== undefined) return pro.config;
+  pro.config = null;
+  try { pro.config = await getJSON(BILLING_FN); } catch (e) { pro.config = { configured: false }; }
+  return pro.config;
+}
+async function callBilling(body) {
+  const { data } = await sb.auth.getSession();
+  const token = data && data.session && data.session.access_token;
+  const r = await within(fetch(BILLING_FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }), 20000);
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(out.error || "Couldn't reach the payment system. Try again in a minute.");
+  return out;
+}
+function proPlans(where) {
+  const plan = (k, best) => { const P = PRO_PLANS[k]; return `<div class="plan${best ? " best" : ""}">
+      ${best ? `<span class="plan-flag">Best value</span>` : ""}
+      <span class="plan-name">${k === "yearly" ? "Yearly" : "Monthly"}</span>
+      <span class="plan-price">$${P.price}<small>/${P.per}</small></span>
+      <span class="plan-note">${P.note}</span>
+      <button type="button" class="btn ${best ? "primary" : ""} wide" data-action="proBuy" data-plan="${k}">Get Pro ${k === "yearly" ? "for a year" : "monthly"}</button></div>`; };
+  return `<section class="panel pro-offer${where === "compact" ? " compact" : ""}">
+    <div class="pro-offer-head"><span class="pro-badge">PRO</span><h2>Upgrade to Sports Mattress Pro</h2></div>
+    <ul class="pro-perks">${PRO_PERKS.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join("")}</ul>
+    <div class="plans">${plan("yearly", true)}${plan("monthly", false)}</div>
+    <p class="muted pro-fine">Secure checkout with Stripe. ${signedIn() ? "" : "You'll create a free account first. "}Cancel anytime from Your Account.</p>
+  </section>`;
+}
+async function proBuy(plan) {
+  if (!signedIn()) { store.set("tsm-return", "pro"); store.set("tsm-pro-plan", plan); toast("Create a free account first, then finish upgrading"); navigate("signup"); return; }
+  const c = await billingConfig();
+  if (!c || !c.configured) { toast("Pro checkout opens very soon. Check back shortly!"); return; }
+  try { const { url } = await callBilling({ action: "checkout", plan }); location.href = url; }
+  catch (e) { toast(e.message, "bad"); }
+}
+async function proPortal() {
+  try { const { url } = await callBilling({ action: "portal" }); location.href = url; }
+  catch (e) { toast(e.message, "bad"); }
+}
+// Back from Stripe Checkout: the webhook can take a few seconds, so check a few times.
+async function proCheckoutReturn() {
+  const q = new URLSearchParams(location.search), result = q.get("checkout");
+  if (!result) return;
+  history.replaceState(null, "", location.pathname);
+  if (result === "cancel") { toast("Checkout cancelled. You weren't charged."); return; }
+  pro.checking = true; render();
+  for (let i = 0; i < 10 && !isPro(); i++) { await new Promise(r => setTimeout(r, 2000)); if (account.user) await loadPro(); }
+  pro.checking = false;
+  toast(isPro() ? "Welcome to Sports Mattress Pro!" : "Payment received. Pro will switch on in a minute. Refresh if it doesn't.");
+  renderAcct(); render();
+}
+function proStatusLine() {
+  const s = pro.sub;
+  if (account.isAdmin && !s) return "Pro (admin)";
+  if (!s) return "";
+  const end = s.current_period_end ? new Date(s.current_period_end).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "";
+  return `${s.plan === "yearly" ? "Yearly" : "Monthly"} plan · ${s.cancel_at_period_end ? `ends ${end}` : s.status === "past_due" ? "payment past due" : `renews ${end}`}`;
+}
+
+// ---- Pro team dashboard
+let weekRankCache = null;
+function weekRanks(f) {
+  // Each player's matchup-adjusted rank at his position this week (same as the start/sit cheat sheet).
+  if (weekRankCache && weekRankCache.f === f && weekRankCache.d === D) return weekRankCache.m;
+  const m = new Map();
+  POS.forEach(pos => D.players.filter(p => p.pos === pos).map(p => ({ p, x: project(p, f).proj })).filter(r => r.x > 0)
+    .sort((a, b) => b.x - a.x).forEach((r, i) => m.set(r.p.id, i + 1)));
+  weekRankCache = { f, d: D, m };
+  return m;
+}
+function proCall(p, f) {
+  if (offseason()) return { call: "Season over", cls: "mid", rank: null };
+  const u = unavailable(p);
+  if (u) return { call: "Sit", cls: "bad", why: `He's ${u}.`, rank: null };
+  const rank = weekRanks(f).get(p.id), [st, fl] = START_LINES[p.pos];
+  if (rank && rank <= st) return { call: "Start", cls: "good", rank };
+  if (rank && rank <= fl) return { call: p.pos === "QB" || p.pos === "TE" ? "Streamer" : "Flex", cls: "mid", rank };
+  return { call: "Sit", cls: "bad", rank };
+}
+const matchWord = r => (r >= 25 ? "great" : r >= 17 ? "good" : r >= 9 ? "tough" : "very tough");
+function nextGame(p) {
+  const t = D.teams[p.team]; if (!t || !t.sched) return null;
+  const g = t.sched.find(([w]) => w > D.week);
+  return g ? { w: g[0], opp: g[1], away: g[2], rank: D.defenses[p.pos][g[1]].rank[state.fmt] } : null;
+}
+function arrow(a, b) { if (a == null || b == null) return ""; const d = b - a; return Math.abs(d) < 0.02 ? "" : d > 0 ? `<i class="up" title="Up over the last 3">▲</i>` : `<i class="down" title="Down over the last 3">▼</i>`; }
+function proCard(p, slot) {
+  const f = state.fmt, pr = project(p, f), d = defFor(p), m = playerModel(f).byId.get(p.id), form = m ? formOf(m) : { label: "—", cls: "mid" };
+  const c = proCall(p, f), t = teamOf(p), nx = nextGame(p), s = p.season || {}, r = p.recent || {};
+  const stat = (label, a, b, fmt = pct) => `<div class="ps"><span>${label}</span><b>${a == null ? "—" : fmt(a)} ${arrow(a, b)}</b><small>Last 3: ${b == null ? "—" : fmt(b)}</small></div>`;
+  const usage = [stat("Snap share", s.snap, r.snap)];
+  if (p.pos !== "QB") usage.push(stat("Target share", s.tgtShare, r.tgtShare));
+  if (p.pos === "WR" || p.pos === "TE") usage.push(stat("Air yards share", s.airShare, r.airShare));
+  if (p.pos === "RB" || p.pos === "QB") usage.push(stat("Rush share", s.rushShare, r.rushShare));
+  usage.push(stat("Red-zone chances", (s.rzTgt || 0) + (s.rzCar || 0), (r.rzTgt || 0) + (r.rzCar || 0), v => f1(v)));
+  const why = c.why || (d ? `${c.call === "Start" ? "Start him." : c.call === "Sit" ? "Sit him if you have a comparable option." : "A borderline play."} ${p.pos}${c.rank || "—"} this week by our projection, with a ${matchWord(d.rank[f])} matchup${t.implied != null ? ` and his team projected for ${f1(t.implied)} points` : ""}.` : "");
+  return `<article class="panel pcard">
+    <header class="pcard-head">${avatar(p)}<div class="meta"><span>${slot ? `<span class="slot-tag sm">${esc(SLOT_TAG[slot] || slot)}</span> ` : ""}${plink(p)} ${injBadge(p)}</span>
+      <small>${p.pos} · ${teamLogo(p.team, "sm")}${esc(p.team)} · ${esc(oppText(p))}</small></div>
+      <div class="pcard-call"><span class="tag ${c.cls}">${esc(c.call)}</span><b>${unavailable(p) ? "—" : f1(pr.proj)}</b><small>proj pts</small></div></header>
+    ${why ? `<p class="pcard-why">${esc(why)}</p>` : ""}
+    <div class="pcard-grid">
+      <div class="pm"><span class="k">This week</span>${d ? `<span>${p.away ? "@" : "vs"} ${teamLogo(p.opp, "sm")}<b>${esc(p.opp)}</b> ${rankChip(d.rank[f], `Rank vs ${p.pos}`)}</span><small>${esc(matchWord(d.rank[f]))} matchup · allows ${f1(d.fppg[f])} pts/g to ${p.pos}s</small>` : `<span class="muted">${esc(oppText(p))}</span>`}</div>
+      <div class="pm"><span class="k">Next week</span>${nx ? `<span>${nx.away ? "@" : "vs"} ${teamLogo(nx.opp, "sm")}<b>${esc(nx.opp)}</b> ${rankChip(nx.rank, `Rank vs ${p.pos}`)}</span><small>Week ${nx.w} · ${esc(matchWord(nx.rank))} matchup</small>` : `<span class="muted">—</span>`}</div>
+      <div class="pm"><span class="k">Form</span><span><span class="tag ${form.cls}">${esc(form.label)}</span></span><small>${f1(pts(p.l3, f))} last 3 · ${f1(pts(p.ppg, f))} season</small></div>
+      <div class="pm"><span class="k">Team total</span><span><b>${t.implied != null ? f1(t.implied) : "—"}</b></span><small>${t.total != null ? `O/U ${t.total}` : "No line yet"}</small></div>
+    </div>
+    <div class="pcard-usage">${usage.join("")}</div>
+  </article>`;
+}
+function lockedCard(p) {
+  return `<article class="panel pcard locked-card" aria-label="Locked: upgrade to Pro">
+    <header class="pcard-head">${avatar(p)}<div class="meta"><span><b>${esc(p.name)}</b></span><small>${p.pos} · ${esc(p.team)}</small></div>
+      <div class="pcard-call"><span class="tag mid">???</span><b>••</b><small>proj pts</small></div></header>
+    <div class="pcard-blur" aria-hidden="true"><div class="pcard-grid"><div class="pm"><span class="k">This week</span><span>vs ●●● 12</span></div><div class="pm"><span class="k">Next week</span><span>@ ●●● 27</span></div>
+      <div class="pm"><span class="k">Form</span><span>Hot</span></div><div class="pm"><span class="k">Team total</span><span>24.5</span></div></div></div>
+    <div class="lock-over"><span aria-hidden="true">🔒</span><b>Pro only</b><button type="button" class="btn small primary" data-action="proScroll">Unlock</button></div>
+  </article>`;
+}
+function renderPro() {
+  if (sb && !account.ready) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; return; }
+  if (signedIn() && !account.loaded) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; return; }
+  if (!pro.returnChecked) { pro.returnChecked = true; proCheckoutReturn(); }
+  const isP = isPro();
+  const r = roster(), set = slotSet(r.cloud ? (r.team ? r.team.lineup_format : "standard") : store.get("tsm-slots", "standard"));
+  let players = r.ids.map(id => byId.get(id)).filter(Boolean);
+  // No team linked yet: show the example team so people can see what the dashboard looks like.
+  const example = !players.length || r.example;
+  if (!players.length) players = exampleRoster();
+  const { lineup, bench } = optimize(players, set.slots);
+  const ordered = [...lineup.filter(x => x.p).map(x => ({ p: x.p, slot: x.slot })), ...bench.map(x => ({ p: x.p, slot: "BN" }))];
+  const linked = typeof linkedLeague === "function" ? linkedLeague() : null;
+  const teamName = example ? "Example team" : r.cloud && r.team ? r.team.name : linked ? linked.name : "My Team";
+  const f = state.fmt;
+  const calls = ordered.map(x => proCall(x.p, f));
+  const total = lineup.reduce((s, x) => s + (x.p && !unavailable(x.p) ? x.proj : 0), 0);
+  const hurt = ordered.filter(x => x.p.inj || unavailable(x.p)).length;
+  const summary = ordered.length ? `<section class="pro-summary">
+      <div class="tile panel"><span class="k">Projected lineup</span><span class="v">${f1(total)}</span><span class="s">points this week</span></div>
+      <div class="tile panel"><span class="k">Start calls</span><span class="v">${calls.filter(c => c.call === "Start").length}</span><span class="s">of ${ordered.length} players</span></div>
+      <div class="tile panel"><span class="k">Hot</span><span class="v">${ordered.filter(x => { const m = playerModel(f).byId.get(x.p.id); return m && formOf(m).k === "hot"; }).length}</span><span class="s">players heating up</span></div>
+      <div class="tile panel"><span class="k">Injuries</span><span class="v">${hurt}</span><span class="s">on the report or out</span></div>
+    </section>` : "";
+  const FREE = 2;
+  const cards = ordered.length ? ordered.map((x, i) => (isP || i < FREE ? proCard(x.p, x.slot) : lockedCard(x.p))).join("")
+    : `<div class="panel panel-pad empty">Link your fantasy team to fill this page. <a class="btn small primary" href="#my-team">Link a team on My Team</a></div>`;
+  $("#page").innerHTML = `
+    <section class="pro-hero">
+      <span class="pro-badge big">PRO</span>
+      <h1>Sports Mattress Pro</h1>
+      <p>Your whole fantasy team, every stat that matters, and our sports betting picks. ${isP ? "You're Pro. Thanks for the support!" : "One upgrade unlocks all of it."}</p>
+      ${isP ? `<div class="row-actions"><a class="btn" href="#sports-betting">Today's betting picks</a>${pro.sub ? `<button type="button" class="btn ghost" data-action="proPortal">Manage subscription</button>` : ""}</div>` : ""}
+    </section>
+    ${pro.checking ? `<div class="panel panel-pad off-note">Finishing your upgrade…</div>` : ""}
+    ${isP ? "" : proPlans()}
+    <section class="section">
+      <div class="section-head"><h2>${esc(teamName)}</h2><span class="muted">${ordered.length ? `Week ${D.week} · ${esc(fmtLabel())}${isP ? "" : ` · preview: ${Math.min(FREE, ordered.length)} of ${ordered.length} players`}` : ""}</span></div>
+      ${example ? `<div class="panel panel-pad link-cta"><span><b>This is an example team.</b> <span class="muted">Link your fantasy team (Sleeper, ESPN, Yahoo or paste) and this page fills in with your players.</span></span><a class="btn small primary" href="#my-team">Link your team</a></div>` : ""}
+      ${r.cloud && account.teams.length > 1 ? `<div class="field" style="max-width:320px;margin-bottom:10px"><label for="teamPick">Team</label><select id="teamPick">${account.teams.map(x => `<option value="${x.id}"${r.team && x.id === r.team.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>` : ""}
+      ${isP ? summary : ""}
+      <div class="pcards">${cards}</div>
+    </section>
+    ${isP ? "" : `<div id="proBuy2">${proPlans("compact")}</div>`}`;
+  cleanLinks($("#page"));
+}
+Object.assign(ACTIONS, {
+  proBuy: el => proBuy(el.dataset.plan),
+  proPortal: () => proPortal(),
+  proScroll: () => { const t = document.querySelector(".pro-offer"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); },
+});
+
 // ---------------------------------------------------------------- Gambling: reverse line movement (RLM)
 // The system: when a team has more than 65% of the public bets but its line moves in its favor (it should move
 // against it), books are taking sharp money on the other side, so we fade the public team at the current number.
@@ -3111,10 +3317,44 @@ function recentList(games, admin) {
 function renderGambling() {
   if (sb && !account.ready) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; return; }
   if (!signedIn()) {
-    store.set("tsm-return", "gambling");
-    if (!bet.results) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; loadPublicResults().then(() => { if (state.page === "gambling") render(); }); return; }
+    store.set("tsm-return", "sports-betting");
+    if (!bet.results) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; loadPublicResults().then(() => { if (state.page === "sports-betting") render(); }); return; }
     const S = rlmSummary(bet.results), w = S.rec.NFL[0] + S.rec.NCAAF[0], l = S.rec.NFL[1] + S.rec.NCAAF[1], pu = S.rec.NFL[2] + S.rec.NCAAF[2];
-    $("#page").innerHTML = `${pageHead("Gambling", "Reverse line movement", "A betting model based on reverse line movement.")}
+    $("#page").innerHTML = bettingPublic(S, w, l, pu, "signup");
+    cleanLinks($("#page"));
+    return;
+  }
+  // Free accounts: each visit uses one of 5 views (checked by the database). Pro members see everything.
+  if (!isPro()) {
+    if (bet.access === undefined) {
+      bet.access = null; $("#page").innerHTML = `<p class="loading">Loading…</p>`;
+      sb.rpc("betting_access").then(({ data }) => { bet.access = data || { allowed: false, used: 5, limit: 5 }; bet.games = null; if (state.page === "sports-betting") render(); });
+      return;
+    }
+    if (bet.access === null) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; return; }
+    if (!bet.access.allowed) {
+      if (!bet.results) { $("#page").innerHTML = `<p class="loading">Loading…</p>`; loadPublicResults().then(() => { if (state.page === "sports-betting") render(); }); return; }
+      const S = rlmSummary(bet.results), w = S.rec.NFL[0] + S.rec.NCAAF[0], l = S.rec.NFL[1] + S.rec.NCAAF[1], pu = S.rec.NFL[2] + S.rec.NCAAF[2];
+      $("#page").innerHTML = bettingPublic(S, w, l, pu, "upgrade");
+      cleanLinks($("#page"));
+      return;
+    }
+  }
+  return renderBettingMembers();
+}
+// The record, recent results and a locked "Today's plays" (sign up, or upgrade once the free views are used).
+function bettingPublic(S, w, l, pu, mode) {
+  const lock = mode === "signup"
+    ? `<div class="panel panel-pad locked">
+          <span class="lock" aria-hidden="true">🔒</span>
+          <div><b>Create a free account for limited-time access</b><p>Free accounts get ${5} looks at today's plays. Upgrade to Pro anytime for unlimited picks.</p></div>
+          <div class="row-actions"><a class="btn primary" href="#signup">Create a free account</a><a class="btn" href="#login">Log in</a></div>
+        </div>`
+    : `<div class="panel panel-pad locked">
+          <span class="lock" aria-hidden="true">🔒</span>
+          <div><b>You've used your 5 free views</b><p>Upgrade to Pro to keep getting today's plays, every day.</p></div>
+        </div>${proPlans("compact")}`;
+  return `${pageHead("Sports Betting", "Reverse line movement", "A betting model based on reverse line movement.")}
       <div class="panel panel-pad gate">
         <h2>A proven model that wins about 60% of the time</h2>
         <div class="gate-stats">
@@ -3125,18 +3365,13 @@ function renderGambling() {
       </div>
       ${recentList(bet.recent || [], false)}
       <section class="section"><div class="section-head"><h2>Today's plays</h2></div>
-        <div class="panel panel-pad locked">
-          <span class="lock" aria-hidden="true">🔒</span>
-          <div><b>Today's plays are for members</b><p>Create a free account or log in to see today's plays.</p></div>
-          <div class="row-actions"><a class="btn primary" href="#signup">Create a free account</a><a class="btn" href="#login">Log in</a></div>
-        </div></section>
+        ${lock}</section>
       ${disciplineBox()}
       ${legalNote()}`;
-    cleanLinks($("#page"));
-    return;
-  }
+}
+function renderBettingMembers() {
   const games = bet.games;
-  if (!games) { $("#page").innerHTML = `<p class="loading">Loading games…</p>`; loadBets().then(() => { if (state.page === "gambling") render(); }); return; }
+  if (!games) { $("#page").innerHTML = `<p class="loading">Loading games…</p>`; loadBets().then(() => { if (state.page === "sports-betting") render(); }); return; }
   const tracked = { NFL: rlmRecord(games, "NFL"), NCAAF: rlmRecord(games, "NCAAF") };
   const all = lg => { const h = RLM_HISTORY[lg], t = tracked[lg]; return [h[0] + t.w, h[1] + t.l, h[2] + t.p]; };
   const [nw, nl, np] = all("NFL"), [cw, cl, cp] = all("NCAAF");
@@ -3168,7 +3403,8 @@ function renderGambling() {
       ${account.isAdmin ? `<td><button type="button" class="btn small" data-action="betEdit" data-id="${g.id}">Edit</button></td>` : ""}</tr>`;
   const head = cols => `<thead><tr>${cols.map(c => `<th scope="col">${c}</th>`).join("")}${account.isAdmin ? `<th scope="col"></th>` : ""}</tr></thead>`;
   $("#page").innerHTML = `
-    <div class="pro-head">${pageHead("Gambling", "Reverse line movement", "A betting model based on reverse line movement.")}
+    ${!isPro() && bet.access ? `<div class="panel panel-pad free-meter"><span><b>Free preview:</b> view ${bet.access.used} of ${bet.access.limit}. ${bet.access.limit - bet.access.used > 0 ? `${bet.access.limit - bet.access.used} left.` : "This is your last one."}</span><a class="btn small primary" href="#pro">Upgrade to Pro</a></div>` : ""}
+    <div class="pro-head">${pageHead("Sports Betting", "Reverse line movement", "A betting model based on reverse line movement.")}
       ${account.isAdmin ? `<button type="button" class="btn primary" data-action="betNew">Add a game</button>` : ""}</div>
     ${bet.editing ? betForm() : ""}
     <section class="rlm-tiles">
